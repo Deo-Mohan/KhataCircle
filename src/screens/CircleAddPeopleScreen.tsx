@@ -1,0 +1,682 @@
+/**
+ * KhataCircle — Circle Add People Screen
+ * Displays active join code, QR code for quick scanning,
+ * code rotation/revocation, open join toggle, and pending join requests.
+ */
+
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  Share,
+  Switch,
+  TextInput,
+} from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
+import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
+import { useApp } from '../context/AppContext';
+import { CircleJoinToken, CircleJoinRequest, Group } from '../types/index';
+import { theme } from '../utils/theme';
+
+type RouteProps = RouteProp<RootStackParamList, 'CircleAddPeople'>;
+
+export const CircleAddPeopleScreen: React.FC = () => {
+  const route = useRoute<RouteProps>();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { groupId } = route.params;
+  const { app, profile } = useApp();
+
+  const [group, setGroup] = useState<Group | null>(null);
+  const [activeToken, setActiveToken] = useState<CircleJoinToken | null>(null);
+  const [requests, setRequests] = useState<CircleJoinRequest[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
+  const [openJoin, setOpenJoin] = useState<boolean>(false);
+  const [newMemberName, setNewMemberName] = useState<string>('');
+
+  const handleQuickAddMember = async () => {
+    const trimmed = newMemberName.trim();
+    if (!trimmed || !app) return;
+    const splitNames = trimmed
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (splitNames.length === 0) return;
+
+    setIsActionLoading(true);
+    try {
+      for (const name of splitNames) {
+        const safeSlug = name.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        const internalEmail = `${safeSlug}_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}@circle.local`;
+        await app.groupRepo.addMember({
+          groupId,
+          userEmail: internalEmail,
+          displayName: name,
+          status: 'accepted',
+          role: 'member',
+        });
+      }
+      setNewMemberName('');
+      const count = splitNames.length;
+      Alert.alert(
+        count > 1 ? 'Members Added' : 'Member Added',
+        count > 1
+          ? `${count} members were added to this Circle (${splitNames.join(', ')}). You can now split expenses with them.`
+          : `"${splitNames[0]}" was added to this Circle. You can now split expenses with them.`
+      );
+      await loadData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to add member';
+      Alert.alert('Error', msg);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const loadData = useCallback(async () => {
+    if (!app) return;
+    try {
+      const [grp, token, reqs] = await Promise.all([
+        app.groupRepo.getGroupById(groupId),
+        app.groupRepo.getActiveJoinToken(groupId),
+        app.groupRepo.getJoinRequests(groupId, 'pending'),
+      ]);
+      setGroup(grp);
+      setOpenJoin(grp?.openJoinEnabled ?? false);
+      setActiveToken(token);
+      setRequests(reqs);
+    } catch (err) {
+      console.warn('Failed to load Circle Add People data:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [app, groupId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const isOwner = group?.creatorProfileId === profile?.id;
+
+  const handleGenerateNewCode = async () => {
+    if (!app || !profile) return;
+    setIsActionLoading(true);
+    try {
+      const newToken = await app.groupRepo.generateJoinToken(groupId, profile.id);
+      setActiveToken(newToken);
+      Alert.alert('New Code Generated', `Active code is now ${newToken.joinCode}. Previous code has been invalidated.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to generate code';
+      Alert.alert('Error', message);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleRevokeCode = async () => {
+    if (!app || !activeToken) return;
+    Alert.alert(
+      'Revoke Join Code',
+      'Are you sure you want to revoke this join code? No one will be able to join with it.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Revoke',
+          style: 'destructive',
+          onPress: async () => {
+            setIsActionLoading(true);
+            try {
+              await app.groupRepo.revokeJoinToken(groupId);
+              setActiveToken(null);
+            } catch (err: unknown) {
+              const message = err instanceof Error ? err.message : 'Failed to revoke code';
+              Alert.alert('Error', message);
+            } finally {
+              setIsActionLoading(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleShareCode = async () => {
+    if (!activeToken || !group) return;
+    try {
+      const message = `Join my KhataCircle "${group.title}" using code: ${activeToken.joinCode}\n\nOr open KhataCircle and enter the code to request joining!`;
+      await Share.share({
+        message,
+        title: `Join ${group.title} on KhataCircle`,
+      });
+    } catch (err) {
+      console.warn('Share error:', err);
+    }
+  };
+
+  const handleToggleOpenJoin = async (val: boolean) => {
+    if (!app) return;
+    setOpenJoin(val);
+    try {
+      await app.groupRepo.setOpenJoinMode(groupId, val);
+    } catch (err: unknown) {
+      setOpenJoin(!val);
+      const message = err instanceof Error ? err.message : 'Failed to update join mode';
+      Alert.alert('Error', message);
+    }
+  };
+
+  const handleRespondRequest = async (requestId: string, action: 'accept' | 'reject') => {
+    if (!app || !profile) return;
+    setIsActionLoading(true);
+    try {
+      await app.groupRepo.respondToJoinRequest(requestId, action);
+      await loadData();
+      Alert.alert('Success', `Join request ${action === 'accept' ? 'accepted' : 'rejected'}.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : `Failed to ${action} request`;
+      Alert.alert('Error', message);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.centerContainer}>
+        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      </View>
+    );
+  }
+
+  // Payload encoded into the QR code
+  const qrPayload = activeToken
+    ? `khatacircle://join?code=${activeToken.joinCode}&circle=${groupId}`
+    : '';
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Header Info */}
+      <View style={styles.headerBox}>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={styles.circleName}>{group?.title || 'Circle'}</Text>
+            <Text style={styles.circleSubtitle}>Invite members via Join Code or QR scan</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.workspacePill}
+            onPress={() => navigation.navigate('GroupWorkspace', { groupId })}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.workspacePillText}>🚀 Open Group</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* QR & Code Card */}
+      <View style={styles.card}>
+        {activeToken ? (
+          <View style={styles.qrSection}>
+            <View style={styles.qrWrapper}>
+              <QRCode
+                value={qrPayload}
+                size={200}
+                color="#0F172A"
+                backgroundColor="#FFFFFF"
+              />
+            </View>
+
+            <Text style={styles.codeLabel}>JOIN CODE</Text>
+            <View style={styles.codeBox}>
+              <Text style={styles.codeText}>{activeToken.joinCode}</Text>
+            </View>
+            <Text style={styles.codeExpiryHint}>Share this code or let people scan the QR</Text>
+
+            <View style={styles.btnRow}>
+              <TouchableOpacity
+                style={[styles.btn, styles.btnPrimary]}
+                onPress={handleShareCode}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.btnPrimaryText}>Share Code</Text>
+              </TouchableOpacity>
+
+              {isOwner && (
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnSecondary]}
+                  onPress={handleGenerateNewCode}
+                  disabled={isActionLoading}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.btnSecondaryText}>New Code</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {isOwner && (
+              <TouchableOpacity
+                style={styles.revokeBtn}
+                onPress={handleRevokeCode}
+                disabled={isActionLoading}
+              >
+                <Text style={styles.revokeBtnText}>Revoke Current Code</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : (
+          <View style={styles.noCodeSection}>
+            <Text style={styles.noCodeText}>No active join code for this Circle.</Text>
+            {isOwner && (
+              <TouchableOpacity
+                style={[styles.btn, styles.btnPrimary, { marginTop: 16 }]}
+                onPress={handleGenerateNewCode}
+                disabled={isActionLoading}
+              >
+                <Text style={styles.btnPrimaryText}>Generate Join Code</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </View>
+
+      {/* Circle Settings (Owner only) */}
+      {isOwner && (
+        <View style={styles.card}>
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={styles.switchTitle}>Open Join Mode</Text>
+              <Text style={styles.switchSubtitle}>
+                Allow users with code to join automatically without owner approval
+              </Text>
+            </View>
+            <Switch
+              value={openJoin}
+              onValueChange={handleToggleOpenJoin}
+              trackColor={{ false: '#CBD5E1', true: theme.colors.light.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </View>
+      )}
+
+      {/* Manual Member Addition (For Personal Record / Offline Use) */}
+      <View style={styles.card}>
+        <Text style={styles.manualAddTitle}>Write Member Name on Your Own</Text>
+        <Text style={styles.manualAddSubtitle}>
+          Add friends or roommates directly to track expenses like a personal group record, even if they don't have the app yet.
+        </Text>
+        <View style={styles.manualAddRow}>
+          <TextInput
+            style={styles.manualInput}
+            placeholder="e.g. Rahul, Priya, Amit (comma separated)..."
+            placeholderTextColor="#94A3B8"
+            value={newMemberName}
+            onChangeText={setNewMemberName}
+            onSubmitEditing={handleQuickAddMember}
+            returnKeyType="done"
+          />
+          <TouchableOpacity
+            style={[styles.manualAddBtn, !newMemberName.trim() && styles.manualAddBtnDisabled]}
+            disabled={!newMemberName.trim() || isActionLoading}
+            onPress={handleQuickAddMember}
+          >
+            <Text style={styles.manualAddBtnText}>+ Add</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Pending Requests Section */}
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>
+          Pending Join Requests ({requests.length})
+        </Text>
+      </View>
+
+      {requests.length === 0 ? (
+        <View style={styles.emptyRequestsBox}>
+          <Text style={styles.emptyRequestsText}>No pending requests right now.</Text>
+        </View>
+      ) : (
+        requests.map((req) => (
+          <View key={req.id} style={styles.requestCard}>
+            <View style={styles.requestInfo}>
+              <Text style={styles.requestName}>{req.applicantDisplayName}</Text>
+              {req.applicantShortId ? (
+                <Text style={styles.requestShortId}>{req.applicantShortId}</Text>
+              ) : null}
+            </View>
+
+            {isOwner && (
+              <View style={styles.requestActions}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.rejectBtn]}
+                  onPress={() => handleRespondRequest(req.id, 'reject')}
+                  disabled={isActionLoading}
+                >
+                  <Text style={styles.rejectBtnText}>Decline</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.acceptBtn]}
+                  onPress={() => handleRespondRequest(req.id, 'accept')}
+                  disabled={isActionLoading}
+                >
+                  <Text style={styles.acceptBtnText}>Accept</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        ))
+      )}
+
+      {/* Quick Jump to Workspace */}
+      <TouchableOpacity
+        style={styles.goToWorkspaceBtn}
+        onPress={() => navigation.navigate('GroupWorkspace', { groupId })}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.goToWorkspaceBtnText}>🚀 Enter Group Workspace</Text>
+      </TouchableOpacity>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+  },
+  headerBox: {
+    marginBottom: 16,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  workspacePill: {
+    backgroundColor: '#4F46E5',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  workspacePillText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  goToWorkspaceBtn: {
+    marginTop: 20,
+    backgroundColor: '#0F172A',
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goToWorkspaceBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  circleName: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  circleSubtitle: {
+    fontSize: 14,
+    color: '#64748B',
+    marginTop: 4,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  qrSection: {
+    alignItems: 'center',
+  },
+  qrWrapper: {
+    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+    marginBottom: 16,
+  },
+  codeLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 1.2,
+    marginBottom: 6,
+  },
+  codeBox: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginBottom: 8,
+  },
+  codeText: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 3,
+    fontFamily: 'monospace',
+  },
+  codeExpiryHint: {
+    fontSize: 12,
+    color: '#94A3B8',
+    marginBottom: 20,
+  },
+  btnRow: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  btn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  btnPrimary: {
+    backgroundColor: theme.colors.light.brandPrimary,
+  },
+  btnPrimaryText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  btnSecondary: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  btnSecondaryText: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  revokeBtn: {
+    marginTop: 14,
+    paddingVertical: 6,
+  },
+  revokeBtnText: {
+    color: '#EF4444',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  noCodeSection: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  noCodeText: {
+    fontSize: 14,
+    color: '#64748B',
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  switchTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  switchSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  sectionHeader: {
+    marginVertical: 12,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  emptyRequestsBox: {
+    backgroundColor: '#FFFFFF',
+    padding: 18,
+    borderRadius: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  emptyRequestsText: {
+    fontSize: 14,
+    color: '#94A3B8',
+  },
+  requestCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  requestInfo: {
+    flex: 1,
+  },
+  requestName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  requestShortId: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    fontFamily: 'monospace',
+  },
+  requestActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  actionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  rejectBtn: {
+    backgroundColor: '#FEE2E2',
+  },
+  rejectBtnText: {
+    color: '#DC2626',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  acceptBtn: {
+    backgroundColor: '#DCFCE7',
+  },
+  acceptBtnText: {
+    color: '#15803D',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  // Manual Member Add styles
+  manualAddTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  manualAddSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 16,
+    marginBottom: 12,
+  },
+  manualAddRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  manualInput: {
+    flex: 1,
+    height: 44,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 12,
+    fontSize: 13.5,
+    color: '#0F172A',
+  },
+  manualAddBtn: {
+    backgroundColor: '#3B82F6',
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  manualAddBtnDisabled: {
+    backgroundColor: '#94A3B8',
+  },
+  manualAddBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+});

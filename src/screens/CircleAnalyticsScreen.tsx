@@ -1,0 +1,1062 @@
+/**
+ * KhataCircle — Circle Analytics Dashboard & PDF Report Screen
+ * Features:
+ * 1. Hero Total Spending & quick metrics
+ * 2. Member contributions (who paid what percentage)
+ * 3. Member share vs paid standing (difference & should pay/receive)
+ * 4. Category distribution breakdown
+ * 5. Settlement overview instructions
+ * 6. PDF Statement generation & Native Share
+ * 7. Recycle Bin shortcut
+ */
+
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  Platform,
+} from 'react-native';
+import Svg, { Circle as SvgCircle, G, Text as SvgText } from 'react-native-svg';
+import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
+import { useApp } from '../context/AppContext';
+import { Group, GroupExpense, GroupMember, ExpenseCycle } from '../types/index';
+import { CircleAnalyticsSummary, CircleAnalyticsPeriod } from '../services/CircleAnalyticsEngine';
+import { ReportService } from '../services/ReportService';
+import { ExportService } from '../services/ExportService';
+import { formatCurrency } from '../utils/money';
+import { theme } from '../utils/theme';
+import { DecorativeCorner } from '../components/svg/DecorativeCorner';
+import { AnalyticsBarChart, BarChartDataPoint, BarChartSeries } from '../components/AnalyticsBarChart';
+
+const CHART_PALETTE = [
+  '#4F46E5', // Indigo
+  '#10B981', // Emerald
+  '#F59E0B', // Amber
+  '#EC4899', // Pink
+  '#06B6D4', // Cyan
+  '#8B5CF6', // Purple
+  '#F97316', // Orange
+  '#3B82F6', // Blue
+];
+
+const CATEGORY_MAP: Record<string, { label: string; icon: string; color: string }> = {
+  food: { label: 'Food & Dining', icon: '🍕', color: '#F97316' },
+  trip: { label: 'Trip & Travel', icon: '✈️', color: '#06B6D4' },
+  travel: { label: 'Travel', icon: '✈️', color: '#06B6D4' },
+  stay: { label: 'Rent & Stay', icon: '🏠', color: '#8B5CF6' },
+  flatmates: { label: 'Flat & Living', icon: '🏡', color: '#6366F1' },
+  office: { label: 'Office & Work', icon: '💼', color: '#3B82F6' },
+  shopping: { label: 'Groceries & Shopping', icon: '🛍️', color: '#EC4899' },
+  family: { label: 'Family', icon: '👨‍👩‍👦', color: '#10B981' },
+  other: { label: 'Other', icon: '✨', color: '#64748B' },
+};
+
+type RouteProps = RouteProp<RootStackParamList, 'CircleAnalytics'>;
+type NavProps = NativeStackNavigationProp<RootStackParamList>;
+
+export const CircleAnalyticsScreen: React.FC = () => {
+  const route = useRoute<RouteProps>();
+  const navigation = useNavigation<NavProps>();
+  const { groupId } = route.params;
+  const { app } = useApp();
+
+  const [group, setGroup] = useState<Group | null>(null);
+  const [cycle, setCycle] = useState<ExpenseCycle | null>(null);
+  const [members, setMembers] = useState<GroupMember[]>([]);
+  const [analytics, setAnalytics] = useState<CircleAnalyticsSummary | null>(null);
+  const [expenses, setExpenses] = useState<GroupExpense[]>([]);
+  const [period, setPeriod] = useState<CircleAnalyticsPeriod>('current_cycle');
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
+  const [isExportingExcel, setIsExportingExcel] = useState<boolean>(false);
+  const [isExportingTally, setIsExportingTally] = useState<boolean>(false);
+
+  const categoryBarData: BarChartDataPoint[] = React.useMemo(() => {
+    if (!analytics?.categoryDistribution) return [];
+    return analytics.categoryDistribution.map((c) => ({
+      monthLabel: c.category.length > 5 ? `${c.category.slice(0, 4)}..` : c.category,
+      values: {
+        spending: c.amount,
+      },
+    }));
+  }, [analytics?.categoryDistribution]);
+
+  const categoryBarSeries: BarChartSeries[] = [
+    { key: 'spending', label: 'Category Spending', color: '#4F46E5' },
+  ];
+
+  const loadData = useCallback(async () => {
+    if (!app) return;
+    try {
+      const [grp, stats, mems] = await Promise.all([
+        app.groupRepo.getGroupById(groupId),
+        app.circleAnalyticsEngine.getCircleAnalytics(groupId, period),
+        app.groupRepo.getMembers(groupId),
+      ]);
+      setGroup(grp);
+      setAnalytics(stats);
+      setMembers(mems);
+
+      if (grp) {
+        const activeCycle = await app.groupRepo.getActiveCycle(grp.id);
+        setCycle(activeCycle);
+        if (activeCycle) {
+          const exps = await app.expenseRepo.getExpensesByCycle(activeCycle.id);
+          setExpenses(exps);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load circle analytics:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [app, groupId, period]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const handleGeneratePdf = async () => {
+    if (!group || !analytics) return;
+    if (analytics.expenseCount === 0) {
+      Alert.alert('No Data', 'Add expenses to this Circle before generating a report.');
+      return;
+    }
+
+    setIsGeneratingPdf(true);
+    try {
+      const periodLabel = period === 'current_cycle' ? 'Active Cycle' : 'All Cycles';
+      const uri = await ReportService.generateCirclePdfReport({
+        circleTitle: group.title,
+        periodLabel,
+        analytics,
+        expenses,
+        members,
+      });
+
+      await ReportService.sharePdf(uri);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to generate PDF';
+      Alert.alert('PDF Error', msg);
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (!group || !cycle || expenses.length === 0) {
+      Alert.alert('No Data', 'No cycle expenses to export.');
+      return;
+    }
+    setIsExportingExcel(true);
+    try {
+      const csv = ExportService.exportGroupExpensesToCsv(group, cycle, expenses, members);
+      const cleanTitle = group.title.replace(/[^a-zA-Z0-9]/g, '_');
+      const filename = `Cycle_${cleanTitle}_${cycle.cycleTitle.replace(/[^a-zA-Z0-9]/g, '_')}.csv`;
+      await ExportService.downloadOrShareFile({
+        content: csv,
+        filename,
+        mimeType: 'text/csv',
+        dialogTitle: `Export ${group.title} Expenses to Excel`,
+      });
+      if (Platform.OS === 'web') {
+        Alert.alert('Download Started 📊', `Excel CSV file "${filename}" downloaded.`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to export CSV';
+      Alert.alert('Export Error', msg);
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
+  const handleExportTally = async () => {
+    if (!group || !cycle || expenses.length === 0) {
+      Alert.alert('No Data', 'No cycle expenses to export.');
+      return;
+    }
+    setIsExportingTally(true);
+    try {
+      const xml = ExportService.exportGroupExpensesToTallyXml(group, cycle, expenses, members);
+      const cleanTitle = group.title.replace(/[^a-zA-Z0-9]/g, '_');
+      const filename = `Tally_Cycle_${cleanTitle}.xml`;
+      await ExportService.downloadOrShareFile({
+        content: xml,
+        filename,
+        mimeType: 'application/xml',
+        dialogTitle: `Export ${group.title} to Tally XML`,
+      });
+      if (Platform.OS === 'web') {
+        Alert.alert('Download Started 🏛️', `Tally XML file "${filename}" downloaded. Ready to import into Tally!`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to export Tally XML';
+      Alert.alert('Export Error', msg);
+    } finally {
+      setIsExportingTally(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      </View>
+    );
+  }
+
+  // Calculate Donut Chart slices (r = 52, circumference = 2 * PI * 52 ≈ 326.726)
+  const RADIUS = 52;
+  const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+  let accumulatedShare = 0;
+  const donutSlices = (analytics?.memberContributions || [])
+    .filter((m) => m.totalPaid > 0)
+    .map((m, idx) => {
+      const slicePct = m.percentage || 0;
+      const strokeDasharray = `${(slicePct / 100) * CIRCUMFERENCE} ${CIRCUMFERENCE}`;
+      const strokeDashoffset = -((accumulatedShare / 100) * CIRCUMFERENCE);
+      accumulatedShare += slicePct;
+      return {
+        ...m,
+        color: CHART_PALETTE[idx % CHART_PALETTE.length],
+        strokeDasharray,
+        strokeDashoffset,
+      };
+    });
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Header Bar */}
+      <View style={styles.headerRow}>
+        <View>
+          <Text style={styles.groupTitle}>{group?.title || 'Circle'}</Text>
+          <Text style={styles.headerSub}>Spending Analytics & Visual Breakdown</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.binBtn}
+          onPress={() => navigation.navigate('CircleRecycleBin', { groupId })}
+        >
+          <Text style={styles.binBtnText}>🗑️ Recycle Bin</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Period Filter */}
+      <View style={styles.periodRow}>
+        <TouchableOpacity
+          style={[styles.periodPill, period === 'current_cycle' && styles.periodPillActive]}
+          onPress={() => setPeriod('current_cycle')}
+        >
+          <Text
+            style={[styles.periodPillText, period === 'current_cycle' && styles.periodPillTextActive]}
+          >
+            Current Cycle
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.periodPill, period === 'all_cycles' && styles.periodPillActive]}
+          onPress={() => setPeriod('all_cycles')}
+        >
+          <Text
+            style={[styles.periodPillText, period === 'all_cycles' && styles.periodPillTextActive]}
+          >
+            All Cycles
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Hero Total Spending Card */}
+      <View style={styles.heroCard}>
+        <DecorativeCorner variant="brand" size={100} opacity={0.25} position="top-right" />
+        <Text style={styles.heroSub}>TOTAL GROUP SPENDING</Text>
+        <Text style={styles.heroAmount}>{formatCurrency(analytics?.totalSpending || 0)}</Text>
+        <View style={styles.heroBadgeRow}>
+          <Text style={styles.heroBadge}>{analytics?.expenseCount || 0} expenses logged</Text>
+          <Text style={styles.heroBadge}>• {analytics?.memberCount || 0} members</Text>
+        </View>
+      </View>
+
+      {/* Quick Metrics Grid */}
+      <View style={styles.metricsGrid}>
+        <View style={styles.metricCard}>
+          <Text style={styles.metricLabel}>Average Expense</Text>
+          <Text style={styles.metricVal}>{formatCurrency(analytics?.averageExpense || 0)}</Text>
+        </View>
+        <View style={styles.metricCard}>
+          <Text style={styles.metricLabel}>Largest Expense</Text>
+          <Text style={styles.metricVal}>
+            {analytics?.largestExpense ? formatCurrency(analytics.largestExpense.amount) : '—'}
+          </Text>
+          <Text style={styles.metricSub} numberOfLines={1}>{analytics?.largestExpense?.description || ''}</Text>
+        </View>
+      </View>
+
+      {/* 1. VISUAL DONUT / PIE CHART: Member Contributions */}
+      <View style={styles.sectionCard}>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Contribution Share (Pie Chart)</Text>
+          <View style={styles.chartTag}>
+            <Text style={styles.chartTagText}>Who Paid What</Text>
+          </View>
+        </View>
+
+        {donutSlices.length === 0 ? (
+          <Text style={styles.emptyNote}>No member spending recorded yet.</Text>
+        ) : (
+          <View style={styles.chartWrapper}>
+            {/* SVG Donut Centerpiece */}
+            <View style={styles.donutSvgContainer}>
+              <Svg width={160} height={160} viewBox="0 0 160 160">
+                <G rotation="-90" origin="80, 80">
+                  {/* Background Track */}
+                  <SvgCircle
+                    cx="80"
+                    cy="80"
+                    r={RADIUS}
+                    stroke="#F1F5F9"
+                    strokeWidth={22}
+                    fill="none"
+                  />
+                  {donutSlices.map((slice, i) => (
+                    <SvgCircle
+                      key={`slice_${slice.profileId || i}`}
+                      cx="80"
+                      cy="80"
+                      r={RADIUS}
+                      stroke={slice.color}
+                      strokeWidth={22}
+                      strokeDasharray={slice.strokeDasharray}
+                      strokeDashoffset={slice.strokeDashoffset}
+                      fill="none"
+                    />
+                  ))}
+                </G>
+                {/* Donut Center Metrics */}
+                <SvgText
+                  x="80"
+                  y="72"
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="800"
+                  fill="#64748B"
+                >
+                  WHO PAID
+                </SvgText>
+                <SvgText
+                  x="80"
+                  y="92"
+                  textAnchor="middle"
+                  fontSize="13.5"
+                  fontWeight="900"
+                  fill="#0F172A"
+                >
+                  {formatCurrency(analytics?.totalSpending || 0)}
+                </SvgText>
+              </Svg>
+            </View>
+
+            {/* Donut Legend & Proportional Sliders */}
+            <View style={styles.donutLegendContainer}>
+              {analytics?.memberContributions.map((m, idx) => {
+                const color = CHART_PALETTE[idx % CHART_PALETTE.length];
+                return (
+                  <View key={m.profileId ? `contrib_${m.profileId}` : `contrib_idx_${idx}`} style={styles.legendRow}>
+                    <View style={styles.legendTop}>
+                      <View style={styles.legendNameCol}>
+                        <View style={[styles.legendDot, { backgroundColor: color }]} />
+                        <Text style={styles.legendName} numberOfLines={1}>
+                          {m.displayName}
+                        </Text>
+                      </View>
+                      <View style={styles.legendAmountCol}>
+                        <Text style={styles.legendAmount}>{formatCurrency(m.totalPaid)}</Text>
+                        <Text style={styles.legendPct}>{m.percentage}%</Text>
+                      </View>
+                    </View>
+                    {/* Share Bar */}
+                    <View style={styles.miniBarTrack}>
+                      <View
+                        style={[
+                          styles.miniBarFill,
+                          {
+                            width: `${Math.max(m.percentage, m.totalPaid > 0 ? 3 : 0)}%`,
+                            backgroundColor: color,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* 2. VISUAL BAR CHART: Category Spending Breakdown */}
+      {analytics && analytics.categoryDistribution.length > 0 && (
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Category Spending Breakdown</Text>
+            <View style={styles.chartTag}>
+              <Text style={styles.chartTagText}>Expense Types</Text>
+            </View>
+          </View>
+
+          {categoryBarData.length > 0 && (
+            <AnalyticsBarChart
+              data={categoryBarData}
+              series={categoryBarSeries}
+              mode="grouped"
+              height={220}
+              xAxisLabel="Categories"
+            />
+          )}
+
+          <View style={styles.categoryChartContainer}>
+            {analytics.categoryDistribution.map((c, idx) => {
+              const catKey = (c.category || 'other').toLowerCase();
+              const meta = CATEGORY_MAP[catKey] || { label: c.category, icon: '🏷️', color: CHART_PALETTE[idx % CHART_PALETTE.length] };
+              return (
+                <View key={`cat_${c.category}_${idx}`} style={styles.catBarItem}>
+                  <View style={styles.catBarHeader}>
+                    <View style={styles.catNameRow}>
+                      <Text style={styles.catIcon}>{meta.icon}</Text>
+                      <Text style={styles.catLabel}>{meta.label}</Text>
+                    </View>
+                    <View style={styles.catValueRow}>
+                      <Text style={styles.catAmountText}>{formatCurrency(c.amount)}</Text>
+                      <Text style={styles.catPctText}>{c.percentage}%</Text>
+                    </View>
+                  </View>
+                  {/* Visual Bar Meter */}
+                  <View style={styles.catBarTrack}>
+                    <View
+                      style={[
+                        styles.catBarFill,
+                        {
+                          width: `${Math.max(c.percentage, 3)}%`,
+                          backgroundColor: meta.color,
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* 3. VISUAL DEBT STANDING: Member Share vs Total Paid */}
+      <View style={styles.sectionCard}>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Net Standing (Paid vs Fair Share)</Text>
+          <View style={styles.chartTag}>
+            <Text style={styles.chartTagText}>Hisaab Barabar</Text>
+          </View>
+        </View>
+
+        {analytics?.memberSharesVsPaid.map((s, idx) => {
+          const isRecv = s.status === 'receive';
+          const isPay = s.status === 'pay';
+          const color = isRecv ? '#10B981' : isPay ? '#EF4444' : '#64748B';
+          const statusText = isRecv
+            ? `Gets ${formatCurrency(s.netStanding)}`
+            : isPay
+            ? `Owes ${formatCurrency(Math.abs(s.netStanding))}`
+            : 'Settled Up';
+          const arrowIcon = isRecv ? '↗' : isPay ? '↘' : '✓';
+
+          return (
+            <View key={s.profileId ? `standing_${s.profileId}` : `standing_idx_${idx}`} style={styles.standingCard}>
+              <View style={styles.standingHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.memberName}>{s.displayName}</Text>
+                  <Text style={styles.shareSub}>
+                    Paid: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{formatCurrency(s.totalPaid)}</Text> • Fair Share: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{formatCurrency(s.actualShare)}</Text>
+                  </Text>
+                </View>
+                <View style={[styles.standingChip, { backgroundColor: isRecv ? '#D1FAE5' : isPay ? '#FEE2E2' : '#F1F5F9' }]}>
+                  <Text style={[styles.standingChipText, { color }]}>
+                    {arrowIcon} {statusText}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Progress comparison */}
+              <View style={styles.standingMeterTrack}>
+                <View
+                  style={[
+                    styles.standingMeterFill,
+                    {
+                      width: `${Math.min(
+                        100,
+                        s.actualShare > 0 ? Math.round((s.totalPaid / s.actualShare) * 100) : s.totalPaid > 0 ? 100 : 0
+                      )}%`,
+                      backgroundColor: color,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+
+      {/* Optimized Settlement Instructions */}
+      {analytics && analytics.settlementOverview.instructions.length > 0 && (
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Optimized Settlement Plan</Text>
+          {analytics.settlementOverview.instructions.map((ins, idx) => (
+            <View key={`ins_${ins.fromProfileId}_${ins.toProfileId}_${idx}`} style={styles.settleRow}>
+              <Text style={styles.settleText}>
+                <Text style={{ fontWeight: '700', color: '#0F172A' }}>
+                  {ins.fromDisplayName || ins.fromProfileId}
+                </Text>{' '}
+                pays{' '}
+                <Text style={{ fontWeight: '700', color: '#0F172A' }}>
+                  {ins.toDisplayName || ins.toProfileId}
+                </Text>
+              </Text>
+              <Text style={styles.settleAmount}>{formatCurrency(ins.amountRupees)}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {/* Export & Accounting Suite */}
+      <View style={styles.exportCard}>
+        <Text style={styles.exportTitle}>Cycle Statement & Accounting Export</Text>
+        <Text style={styles.exportSub}>
+          Download official PDF statements or export to Excel and Tally Prime / ERP 9.
+        </Text>
+
+        <View style={styles.exportBtnCol}>
+          <TouchableOpacity
+            style={styles.pdfBtn}
+            onPress={handleGeneratePdf}
+            disabled={isGeneratingPdf}
+            activeOpacity={0.85}
+          >
+            {isGeneratingPdf ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.pdfBtnText}>📄 Generate PDF Statement</Text>
+            )}
+          </TouchableOpacity>
+
+          <View style={styles.exportTwoColRow}>
+            <TouchableOpacity
+              style={styles.excelBtn}
+              onPress={handleExportExcel}
+              disabled={isExportingExcel}
+              activeOpacity={0.85}
+            >
+              {isExportingExcel ? (
+                <ActivityIndicator size="small" color="#059669" />
+              ) : (
+                <Text style={styles.excelBtnText}>📊 Export to Excel (.csv)</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.tallyBtn}
+              onPress={handleExportTally}
+              disabled={isExportingTally}
+              activeOpacity={0.85}
+            >
+              {isExportingTally ? (
+                <ActivityIndicator size="small" color="#D97706" />
+              ) : (
+                <Text style={styles.tallyBtnText}>🏛️ Export Tally XML</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  groupTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  headerSub: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  binBtn: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  binBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  periodRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 16,
+  },
+  periodPill: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  periodPillActive: {
+    backgroundColor: '#4F46E5',
+    borderColor: '#4F46E5',
+  },
+  periodPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  periodPillTextActive: {
+    color: '#FFFFFF',
+  },
+  heroCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  heroSub: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 1.2,
+  },
+  heroAmount: {
+    fontSize: 32,
+    fontWeight: '900',
+    color: '#4F46E5',
+    marginTop: 6,
+  },
+  heroBadgeRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 8,
+  },
+  heroBadge: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 16,
+  },
+  metricCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+    textTransform: 'uppercase',
+  },
+  metricVal: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 4,
+  },
+  metricSub: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  sectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  chartTag: {
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  chartTagText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#4F46E5',
+  },
+  chartWrapper: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  donutSvgContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 4,
+  },
+  donutLegendContainer: {
+    width: '100%',
+    marginTop: 12,
+    gap: 10,
+  },
+  legendRow: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  legendTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  legendNameCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 8,
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  legendName: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  legendAmountCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendAmount: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  legendPct: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  miniBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  miniBarFill: {
+    height: 6,
+    borderRadius: 3,
+  },
+  categoryChartContainer: {
+    gap: 12,
+  },
+  catBarItem: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  catBarHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  catNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  catIcon: {
+    fontSize: 14,
+  },
+  catLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  catValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  catAmountText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  catPctText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  catBarTrack: {
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  catBarFill: {
+    height: 7,
+    borderRadius: 3.5,
+  },
+  standingCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    marginBottom: 10,
+  },
+  standingHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  standingChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  standingChipText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  standingMeterTrack: {
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  standingMeterFill: {
+    height: 5,
+    borderRadius: 2.5,
+  },
+  emptyNote: {
+    fontSize: 13,
+    color: '#94A3B8',
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
+  memberRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  memberInfo: {
+    flex: 1,
+  },
+  memberName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  memberPercent: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  memberPaidVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  standingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  shareSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  standingVal: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  settleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 10,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  settleText: {
+    fontSize: 13,
+    color: '#334155',
+  },
+  settleAmount: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#4F46E5',
+  },
+  catRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  catName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  catAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  pdfBtn: {
+    height: 48,
+    backgroundColor: '#4F46E5',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  pdfBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '800',
+  },
+  exportCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  exportTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  exportSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    marginBottom: 12,
+  },
+  exportBtnCol: {
+    gap: 10,
+  },
+  exportTwoColRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  excelBtn: {
+    flex: 1,
+    height: 44,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  excelBtnText: {
+    color: '#059669',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  tallyBtn: {
+    flex: 1,
+    height: 44,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1.5,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  tallyBtnText: {
+    color: '#D97706',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+});

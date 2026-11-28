@@ -1,0 +1,577 @@
+/**
+ * KhataCircle — Transaction Detail View
+ * Screen 10 specification: Timestamp, counterparty info, notes, shop, attachments,
+ * edit history audit (previous 2 edits), edit action, and delete control.
+ */
+
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
+import { useApp } from '../context/AppContext';
+import { Attachment, PersonalTransaction, TransactionEdit } from '../types/index';
+import { formatCurrency } from '../utils/money';
+import { theme } from '../utils/theme';
+import { OfflineBanner } from '../components/OfflineBanner';
+import { EditHistoryTable } from '../components/EditHistoryTable';
+import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
+
+type RouteProps = RouteProp<RootStackParamList, 'TransactionDetail'>;
+type NavProp = NativeStackNavigationProp<RootStackParamList, 'TransactionDetail'>;
+
+export const TransactionDetailScreen: React.FC = () => {
+  const route = useRoute<RouteProps>();
+  const navigation = useNavigation<NavProp>();
+  const { transactionId } = route.params;
+  const { app, isOnline, profile } = useApp();
+
+  const [tx, setTx] = useState<PersonalTransaction | null>(null);
+  const [edits, setEdits] = useState<TransactionEdit[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<PreviewableAttachment | null>(null);
+  const [isTogglingCalculated, setIsTogglingCalculated] = useState(false);
+
+  const handleToggleCalculated = async () => {
+    if (!app || !tx) return;
+    setIsTogglingCalculated(true);
+    try {
+      const updated = await app.transactionRepo.toggleCalculatedCheckpoint(tx.id);
+      setTx(updated);
+      Alert.alert(
+        updated.isCalculated ? 'Marked as Calculated' : 'Mark Removed',
+        updated.isCalculated
+          ? 'This transaction is now declared as "Calculated till this transaction". You can filter your customer ledger to see entries logged after this point.'
+          : 'Calculated milestone removed from this transaction.'
+      );
+    } catch (err: unknown) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to update transaction');
+    } finally {
+      setIsTogglingCalculated(false);
+    }
+  };
+
+  useEffect(() => {
+    async function loadData() {
+      if (!app) return;
+      try {
+        const item = await app.transactionRepo.getTransactionById(transactionId);
+        setTx(item);
+
+        if (item) {
+          // Load previous 2 edits
+          const previousEdits = await app.transactionRepo.getTransactionEdits(transactionId, 2);
+          setEdits(previousEdits);
+
+          // Load attachments
+          const atts = await app.attachmentRepo.getAttachmentsForEntity(transactionId);
+          setAttachments(atts);
+        }
+      } catch (err) {
+        console.warn('Failed to load transaction detail:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    void loadData();
+  }, [app, transactionId]);
+
+  const handleDelete = () => {
+    Alert.alert(
+      'Move to Recycle Bin',
+      'This transaction will be moved to the Recycle Bin and customer balances will update immediately. You can restore it anytime or delete it permanently from the bin.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Move to Bin',
+          style: 'destructive',
+          onPress: async () => {
+            if (!app) return;
+            setIsDeleting(true);
+            try {
+              await app.transactionRepo.softDeleteTransaction(transactionId, profile?.id);
+              Alert.alert('Moved to Recycle Bin', 'Transaction was safely moved to Recycle Bin.');
+              navigation.goBack();
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : 'Failed to delete';
+              Alert.alert('Error', msg);
+            } finally {
+              setIsDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      </View>
+    );
+  }
+
+  if (!tx) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.errorText}>Transaction not found.</Text>
+      </View>
+    );
+  }
+
+  const isGave = tx.type === 'gave';
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <OfflineBanner />
+
+      {/* Main Amount Card */}
+      <View style={styles.card}>
+        {tx.isEdited && (
+          <View style={styles.editedHeaderBadge}>
+            <Text style={styles.editedHeaderBadgeText}>✏️ EDITED TRANSACTION</Text>
+          </View>
+        )}
+
+        <Text style={[styles.amountDisplay, isGave ? styles.liabilityText : styles.assetText]}>
+          {formatCurrency(tx.amount)}
+        </Text>
+        <Text style={styles.typeLabel}>
+          {isGave ? 'Maine Diye (You Gave)' : 'Maine Liye (You Got)'}
+        </Text>
+        <Text style={styles.dateLabel}>
+          {new Date(tx.transactionDate).toLocaleDateString(undefined, {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          })}
+        </Text>
+
+        {tx.syncStatus === 'pending' && !isOnline && (
+          <View style={styles.syncBadge}>
+            <Text style={styles.syncBadgeText}>Waiting to sync</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Details Box */}
+      <View style={styles.detailsCard}>
+        <Text style={styles.sectionTitle}>Details</Text>
+        {tx.note && (
+          <View style={styles.detailItem}>
+            <Text style={styles.detailKey}>Note:</Text>
+            <Text style={styles.detailVal}>{tx.note}</Text>
+          </View>
+        )}
+        {tx.shopBusinessName && (
+          <View style={styles.detailItem}>
+            <Text style={styles.detailKey}>Shop:</Text>
+            <Text style={styles.detailVal}>🏪 {tx.shopBusinessName}</Text>
+          </View>
+        )}
+        {tx.locationAddress && (
+          <View style={styles.detailItem}>
+            <Text style={styles.detailKey}>Location:</Text>
+            <Text style={styles.detailVal}>📍 {tx.locationAddress}</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Receipts & Attachments Box (Max 2 images, 1 PDF) - Tap to preview */}
+      {attachments.length > 0 && (
+        <View style={styles.detailsCard}>
+          <Text style={styles.sectionTitle}>
+            Receipts & Attachments ({attachments.length})
+          </Text>
+          <View style={styles.attachmentsGrid}>
+            {attachments.map((att) => {
+              const isPdf = att.mimeType === 'application/pdf';
+              const fileUri = att.localUri;
+              const displayName = isPdf ? 'Invoice Document.pdf' : 'Receipt Image.jpg';
+              return (
+                <TouchableOpacity
+                  key={att.id}
+                  style={styles.attachmentChip}
+                  onPress={() =>
+                    setPreviewAttachment({
+                      uri: fileUri,
+                      mimeType: att.mimeType,
+                      fileName: displayName,
+                      fileSize: att.fileSize,
+                    })
+                  }
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.attachmentIcon}>{isPdf ? '📄' : '🖼️'}</Text>
+                  <View style={styles.attachmentMeta}>
+                    <Text style={styles.attachmentName} numberOfLines={1}>
+                      {displayName}
+                    </Text>
+                    <Text style={styles.attachmentSize}>
+                      {att.fileSize ? `${(att.fileSize / 1024).toFixed(0)} KB • ` : ''}Tap to preview 🔍
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Edit History Audit (Showing previous 2 edits with Now vs Prev table) */}
+      {edits.length > 0 && tx && (
+        <View style={styles.detailsCard}>
+          <View style={styles.editSectionHeader}>
+            <Text style={styles.sectionTitle}>Previous Edits (Last {edits.length})</Text>
+            <Text style={styles.editAuditBadge}>AUDIT HISTORY</Text>
+          </View>
+          <EditHistoryTable edits={edits} currentTx={tx} />
+        </View>
+      )}
+
+      {/* Milestone Calculated Notice Banner */}
+      {tx?.isCalculated && (
+        <View style={styles.calculatedNoticeBox}>
+          <Text style={styles.calculatedNoticeTitle}>⚡ Calculated Till Here</Text>
+          <Text style={styles.calculatedNoticeDesc}>
+            All accounts up to this transaction are marked as finalized and calculated.
+          </Text>
+        </View>
+      )}
+
+      {/* Action Buttons: Calculated Checkpoint, Edit & Delete */}
+      <View style={styles.actionsContainer}>
+        {tx && (
+          <TouchableOpacity
+            style={[styles.calculatedBtn, tx.isCalculated && styles.calculatedBtnActive]}
+            onPress={handleToggleCalculated}
+            disabled={isTogglingCalculated}
+            activeOpacity={0.8}
+          >
+            {isTogglingCalculated ? (
+              <ActivityIndicator color={tx.isCalculated ? '#B45309' : '#FFFFFF'} />
+            ) : (
+              <Text style={[styles.calculatedBtnText, tx.isCalculated && styles.calculatedBtnTextActive]}>
+                {tx.isCalculated
+                  ? '✓ Declared Calculated Till Here (Tap to Remove)'
+                  : '⚡ Declare as Calculated Till This Transaction'}
+              </Text>
+            )}
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity
+          style={styles.editBtn}
+          onPress={() =>
+            navigation.navigate('AddTransaction', {
+              customerId: tx.customerId,
+              editTransactionId: tx.id,
+            })
+          }
+          activeOpacity={0.8}
+        >
+          <Text style={styles.editBtnText}>✏️ Edit Transaction</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.deleteBtn}
+          onPress={handleDelete}
+          disabled={isDeleting}
+          activeOpacity={0.8}
+        >
+          {isDeleting ? (
+            <ActivityIndicator color="#EF4444" />
+          ) : (
+            <Text style={styles.deleteBtnText}>🗑️ Move to Bin</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {/* Attachment Preview Modal */}
+      <AttachmentPreviewModal
+        visible={!!previewAttachment}
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+      />
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.colors.light.canvas,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  errorText: {
+    fontSize: 14,
+    color: theme.colors.light.inkSecondary,
+    textAlign: 'center',
+    marginTop: 40,
+  },
+  card: {
+    backgroundColor: theme.colors.light.surface1,
+    borderRadius: theme.radius.lg,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.light.borderSubtle,
+    marginBottom: 16,
+  },
+  editedHeaderBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  editedHeaderBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  amountDisplay: {
+    fontSize: 34,
+    fontWeight: '800',
+    marginBottom: 6,
+  },
+  typeLabel: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: theme.colors.light.inkSecondary,
+    marginBottom: 6,
+  },
+  dateLabel: {
+    fontSize: 13,
+    color: theme.colors.light.inkTertiary,
+  },
+  assetText: {
+    color: theme.colors.light.assetPrimary,
+  },
+  liabilityText: {
+    color: theme.colors.light.liabilityPrimary,
+  },
+  syncBadge: {
+    marginTop: 10,
+    backgroundColor: theme.colors.light.liabilityBg,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: theme.radius.full,
+  },
+  syncBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.colors.light.liabilityPrimary,
+  },
+  detailsCard: {
+    backgroundColor: theme.colors.light.surface1,
+    borderRadius: theme.radius.md,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.light.borderSubtle,
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: theme.colors.light.inkPrimary,
+    marginBottom: 12,
+  },
+  detailItem: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  detailKey: {
+    width: 80,
+    fontSize: 13,
+    color: theme.colors.light.inkTertiary,
+    fontWeight: '600',
+  },
+  detailVal: {
+    flex: 1,
+    fontSize: 14,
+    color: theme.colors.light.inkPrimary,
+    fontWeight: '500',
+  },
+
+  // Attachments Grid
+  attachmentsGrid: {
+    gap: 8,
+  },
+  attachmentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  attachmentIcon: {
+    fontSize: 20,
+    marginRight: 10,
+  },
+  attachmentMeta: {
+    flex: 1,
+  },
+  attachmentName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  attachmentSize: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+
+  // Edit History Section
+  editSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  editAuditBadge: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#D97706',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  editHistoryItem: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  editHistoryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  editHistoryTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  editHistoryDate: {
+    fontSize: 10.5,
+    color: '#64748B',
+  },
+  editDetailRow: {
+    flexDirection: 'row',
+    marginBottom: 3,
+  },
+  editDetailKey: {
+    width: 90,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  editDetailVal: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+
+  // Actions Container
+  actionsContainer: {
+    gap: 10,
+    marginTop: 8,
+  },
+  calculatedNoticeBox: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+  },
+  calculatedNoticeTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#B45309',
+    marginBottom: 2,
+  },
+  calculatedNoticeDesc: {
+    fontSize: 12,
+    color: '#78350F',
+    lineHeight: 16,
+  },
+  calculatedBtn: {
+    borderRadius: theme.radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+    backgroundColor: '#D97706',
+  },
+  calculatedBtnActive: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+  },
+  calculatedBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 14,
+  },
+  calculatedBtnTextActive: {
+    color: '#B45309',
+  },
+  editBtn: {
+    borderWidth: 1,
+    borderColor: '#3B82F6',
+    borderRadius: theme.radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+  },
+  editBtnText: {
+    color: '#2563EB',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  deleteBtn: {
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    borderRadius: theme.radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+    backgroundColor: '#FEF2F2',
+  },
+  deleteBtnText: {
+    color: '#EF4444',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+});
