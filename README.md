@@ -3,6 +3,13 @@
 **Offline-first Personal Khata (1-on-1 ledger) and Shared Expense Circle tracker** built with React Native, Expo, TypeScript, and on-device SQLite.
 
 <p align="center">
+  <img src="https://img.shields.io/badge/React%20Native-0.88-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React Native" />
+  <img src="https://img.shields.io/badge/Expo-SDK%2058-000020?style=for-the-badge&logo=expo&logoColor=white" alt="Expo SDK 58" />
+  <img src="https://img.shields.io/badge/TypeScript-5.4-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Offline--First-SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
+</p>
+
+<p align="center">
   <img src="./device-shot.svg" alt="KhataCircle App Preview" width="760" />
 </p>
 
@@ -12,53 +19,82 @@
 
 KhataCircle is an offline-first personal ledger and shared expense tracker for individuals, friends, and shopkeepers. Record daily credit/debit entries, split group bills six ways, settle dues via five smart engines, and share UPI QR or WhatsApp reminders. Protected by PIN, biometrics, Privacy Mode, and optional encrypted cloud backup sync anytime.
 
+📖 **Full Architecture & Design Docs:** [docs/PRODUCT_ARCHITECTURE.md](./docs/PRODUCT_ARCHITECTURE.md)
+
+---
+
+## App Screenshots
+
+| Circle Workspace (Light Mode) | Personal Khata (Dark Mode) |
+| :---: | :---: |
+| <img src="./docs/images/circle-workspace-light.png" alt="Circle Workspace Light Mode" width="300" /> | <img src="./docs/images/personal-khata-dark.png" alt="Personal Khata Dark Mode" width="300" /> |
+
+---
+
+## Architecture & Offline-First Flow
+
+```mermaid
+flowchart LR
+    UI["React Native Screens & Components"] --> Hook["Custom Hooks (useCustomersList, useGroupWorkspace)"]
+    Hook --> LocalDB["On-Device SQLite (Offline-First)"]
+    Hook --> Privacy["PrivacyAmount (₹•••• + 2s Hold-to-Peek)"]
+    LocalDB --> SyncQ["Sync Queue (Pending Changes)"]
+    SyncQ -->|When Online| Cloud["Encrypted Cloud Sync (Multi-Device)"]
+    UI --> Share["WhatsApp / Telegram / PDF / CSV / Tally XML / UPI QR"]
+```
+
+---
+
+## 6 Group Split Methods
+
+| Method | How It Works | Best For |
+| :--- | :--- | :--- |
+| **Equal (`=`)** | Splits total evenly with exact paise remainder distribution | Everyday group bills |
+| **Percentage (`%`)** | Assigns custom `%` shares per member (validated to 100%) | Proportional sharing |
+| **Custom (`₹`)** | Explicit rupee amount per participant | Unequal fixed shares |
+| **Itemized Bill** | Assigns individual items to members + auto pro-rated tax/delivery | Restaurant & grocery bills |
+| **Shares (`1x`, `2x`)** | Proportional split using multipliers (`1x`, `2x`, `3x`) | Couples, families, nights stayed |
+| **Equal `± ₹`** | Applies per-member `±₹` adjustments, splits remainder equally | Equal split + extra add-ons |
+
+---
+
+## 5 Group Settlement Engines
+
+| Engine | Strategy | Best For |
+| :--- | :--- | :--- |
+| **⚡ Classic** | Direct pairwise bilateral netting (`A ↔ B` only) | Personal-ledger style hisaab |
+| **🧠 Advance** | Greedy heap debt minimization (fewest transfers) | Friend groups & trips |
+| **🏦 Single-Pool** | Routes all dues through one designated Group Treasurer | Pooled trip/event funds |
+| **🎯 Exact-Match** | Matches exact 1-to-1 & 3-member zero-sum subgroups first | Larger Circles (5+ members) |
+| **🧾 Expense-by-Expense** | Un-netted bill-by-bill reimbursement | Strict itemized reimbursement |
+
 ---
 
 ## Key Features
 
 ### Personal Khata (1-on-1 Ledgers)
 - **You Gave ₹ / You Got ₹** tracking with automatic running balances and edit history.
-- **1-Tap Settle Full Balance** button to pre-fill and square up dues in one tap.
+- **1-Tap Settle Full Balance** button to pre-fill `"Full Settlement"` in one tap.
 - **Calculated Till Checkpoint (`⚡`)** to mark verified balance milestones and filter newer entries.
-- **Customer Receipt & Bill Photo Gallery** to browse all attached receipt images and PDF invoices in one place.
-- **Bidirectional Swipe Actions:** Swipe right on any transaction to **Edit** or **Mark Calculated**; swipe left to move to **Recycle Bin**.
-- **Pinning & Recycle Bin:** Pin up to 3 important customers or groups at the top; safely restore deleted entries from the Bin.
+- **Customer Receipt & Bill Photo Gallery** (`🖼️ Bills`) to browse all attached receipt images and PDFs.
+- **Bidirectional Swipe Actions:** Swipe right on transactions to **Edit** or **Calc**; swipe left to move to **Bin**.
+- **Pinning & Recycle Bin:** Pin up to 3 customers/groups at the top; restore deleted entries anytime.
 
-### Group Circles & 6 Split Methods
-- **6 Flexible Split Methods:**
-  1. **Equal (`=`)** — Even split with exact paise rounding.
-  2. **Percentage (`%`)** — Custom percentage shares totaling 100%.
-  3. **Custom (`₹`)** — Exact rupee amounts per member.
-  4. **Itemized Bill** — Assign individual items to members with automatic pro-rated tax & delivery.
-  5. **Shares (`1x`, `2x`, `3x`)** — Proportional splitting by multipliers (couples, nights stayed, etc.).
-  6. **Equal `± ₹`** — Apply per-member adjustments before splitting the remainder equally.
-- **5 Group Settlement Engines:**
-  1. **Classic** — Direct pairwise bilateral netting.
-  2. **Advance** — Greedy heap debt minimization (fewest transfers).
-  3. **Single-Pool (Treasurer)** — Everyone settles through one designated group Treasurer.
-  4. **Exact-Match Optimizer** — Resolves exact 1-to-1 and 3-member zero-sum subgroups first.
-  5. **Expense-by-Expense** — Un-netted bill-by-bill reimbursement.
-- **QR Code & Circle Invite Codes:** Share a short Circle Code or QR so members can join from their own device.
-
-### Privacy, Security & Offline-First
-- **100% Offline-First SQLite:** Works anywhere without internet; queues changes for automatic sync when back online.
-- **Privacy Mode (`₹••••`) + 2s Hold-to-Peek:** Masks all balances across dashboards and rows; hold any masked amount for 2 seconds to peek with a live `5s → 1s` countdown.
-- **App PIN Lock, Auto-Lock & Biometrics:** 4-digit PIN, configurable background timeout (`Immediate`, `1 min`, `5 min`), and Fingerprint / Face ID unlock.
-- **Haptic Feedback:** Tactile feedback on PIN entry, swipe gestures, and privacy peek (toggleable in Settings).
-
-### Sharing, Reminders & Exports
-- **WhatsApp Reminders:** 1-tap payment nudges in **Polite**, **Short**, or **Formal** tone with optional UPI payment link.
-- **UPI QR & Deep Links:** Personal Receive QR code and ready-to-pay group settlement UPI links.
-- **Multi-Format Exports:** Export clean statements as **PDF**, **CSV**, **Excel**, **JSON backup**, or **Tally XML**.
+### Privacy, Security & Exports
+| Feature | Details |
+| :--- | :--- |
+| **Privacy Mode (`₹••••`)** | Masks all balances; hold any amount **2s** to peek with a live `5s → 1s` countdown |
+| **App PIN & Biometrics** | 4-digit PIN + Fingerprint / Face ID unlock |
+| **Auto-Lock Timeout** | Re-locks automatically after `Immediate`, `1 min`, or `5 min` in background |
+| **Haptic Feedback** | Tactile feedback on PIN entry, swipe gestures, and privacy peek |
+| **WhatsApp & UPI** | Polite / Short / Formal reminder tones, optional UPI link, & Receive QR |
+| **Multi-Format Exports** | PDF, CSV, Excel, JSON backup, and Tally XML |
 
 ---
 
-## Tech Stack
+## Documentation
 
-- **Framework:** React Native + Expo (SDK 58) + TypeScript
-- **Local Storage:** `expo-sqlite` + `expo-secure-store`
-- **Security:** `expo-local-authentication` + `expo-haptics`
-- **Testing:** Vitest (`160` unit & integration tests across `33` test suites)
+- [Product Architecture & System Design](./docs/PRODUCT_ARCHITECTURE.md)
 
 ---
 
