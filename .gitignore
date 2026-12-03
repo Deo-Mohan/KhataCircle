@@ -4,12 +4,15 @@ node_modules
 .env.local
 .env.*.local
 
-# Proprietary build, signing, and backend configuration (excluded from public repo)
+# Backend, database, business-logic services, tests & build config (frontend-only repo)
 app.json
 eas.json
 supabase/
-src/core/KhataCircleApp.ts
-src/services/SupabaseClient.ts
+src/services/
+src/repositories/
+src/database/
+src/core/
+tests/
 *.jks
 *.keystore
 *.p8
