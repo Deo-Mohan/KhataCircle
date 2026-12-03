@@ -29,6 +29,10 @@ KhataCircle is an offline-first personal ledger and shared expense tracker for i
 | :---: | :---: |
 | <img src="./docs/images/circle-workspace-light.png" alt="Circle Workspace Light Mode" width="300" /> | <img src="./docs/images/personal-khata-dark.png" alt="Personal Khata Dark Mode" width="300" /> |
 
+| Customer Analytics | QR & Circle Invite Code | Expense Breakdown |
+| :---: | :---: | :---: |
+| <img src="./docs/images/customer-analytics.png" alt="Customer Analytics" width="230" /> | <img src="./docs/images/circle-qr-invite.png" alt="QR & Circle Invite Code" width="230" /> | <img src="./docs/images/expense-breakdown.png" alt="Expense Breakdown" width="230" /> |
+
 ---
 
 ## Architecture & Offline-First Flow
