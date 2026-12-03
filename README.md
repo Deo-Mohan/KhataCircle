@@ -110,9 +110,13 @@ flowchart LR
 
 ---
 
-## Documentation
+## Download & Documentation
 
 <p>
+  <a href="https://github.com/Deo-Mohan/KhataCircle/releases">
+    <img src="./docs/images/apk-prerelease-button.svg" alt="Download Pre-Release APK" width="320" />
+  </a>
+  &nbsp;&nbsp;
   <a href="./docs/FEATURES.md">
     <img src="./docs/images/features-button.svg" alt="Explore Full Feature Guide" width="320" />
   </a>
