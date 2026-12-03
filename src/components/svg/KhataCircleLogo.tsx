@@ -174,59 +174,42 @@ export const KhataCircleEmblem: React.FC<KhataCircleEmblemProps> = ({
             {/* Top embossed highlight */}
             <G transform="translate(0, -0.6)">
               <Rect x="40" y="38" width="20" height="2.5" rx="1" fill="#FEF3C7" opacity={0.8} />
-              <Rect x="40" y="43" width="20" height="2.5" rx="1" fill="#FEF3C7" opacity={0.8} />
+              <Rect x="40" y="43" width="19" height="2.5" rx="1" fill="#FEF3C7" opacity={0.8} />
               <Path
-                d="M 45 38 L 45 49 C 48 49 53 49 53 45 C 53 41 48 41 45 41"
+                d="M 47 39.2 C 52.5 39.2 54.5 41.8 54.5 44.5 C 54.5 48 50.5 50.5 43 50.5 L 55 61.5"
                 stroke="#FEF3C7"
                 strokeWidth="2.5"
                 strokeLinecap="round"
+                strokeLinejoin="round"
                 fill="none"
-                opacity={0.8}
-              />
-              <Path
-                d="M 46 49 L 55 62"
-                stroke="#FEF3C7"
-                strokeWidth="2.5"
-                strokeLinecap="round"
                 opacity={0.8}
               />
             </G>
             {/* Bottom embossed shadow */}
             <G transform="translate(0, 0.8)">
               <Rect x="40" y="38" width="20" height="2.5" rx="1" fill="#78350F" opacity={0.7} />
-              <Rect x="40" y="43" width="20" height="2.5" rx="1" fill="#78350F" opacity={0.7} />
+              <Rect x="40" y="43" width="19" height="2.5" rx="1" fill="#78350F" opacity={0.7} />
               <Path
-                d="M 45 38 L 45 49 C 48 49 53 49 53 45 C 53 41 48 41 45 41"
+                d="M 47 39.2 C 52.5 39.2 54.5 41.8 54.5 44.5 C 54.5 48 50.5 50.5 43 50.5 L 55 61.5"
                 stroke="#78350F"
                 strokeWidth="2.5"
                 strokeLinecap="round"
+                strokeLinejoin="round"
                 fill="none"
-                opacity={0.7}
-              />
-              <Path
-                d="M 46 49 L 55 62"
-                stroke="#78350F"
-                strokeWidth="2.5"
-                strokeLinecap="round"
                 opacity={0.7}
               />
             </G>
             {/* Core stamped bronze body */}
             <G>
               <Rect x="40" y="38" width="20" height="2.5" rx="1" fill="#5B2506" />
-              <Rect x="40" y="43" width="20" height="2.5" rx="1" fill="#5B2506" />
+              <Rect x="40" y="43" width="19" height="2.5" rx="1" fill="#5B2506" />
               <Path
-                d="M 45 38 L 45 49 C 48 49 53 49 53 45 C 53 41 48 41 45 41"
+                d="M 47 39.2 C 52.5 39.2 54.5 41.8 54.5 44.5 C 54.5 48 50.5 50.5 43 50.5 L 55 61.5"
                 stroke="#5B2506"
                 strokeWidth="2.5"
                 strokeLinecap="round"
+                strokeLinejoin="round"
                 fill="none"
-              />
-              <Path
-                d="M 46 49 L 55 62"
-                stroke="#5B2506"
-                strokeWidth="2.5"
-                strokeLinecap="round"
               />
             </G>
           </G>

@@ -213,12 +213,12 @@ const FEATURES: FeatureItem[] = [
     id: 'privacy-mode',
     category: 'privacy',
     emoji: '👁️',
-    title: 'Privacy Mode (Hide Balances + 2s Peek)',
+    title: 'Privacy Mode (Hide Balances + 1s Peek)',
     tag: 'Shoulder-Surfing Guard',
     summary:
       'Hides all ₹ balances across dashboards, customer rows, and expense lists as ₹•••• so nobody nearby can see your numbers.',
     howToUse:
-      'Turn on Privacy Mode in Settings. Press and hold any ₹•••• amount for 2 seconds to peek — it shows a live 5s → 1s countdown before hiding again.',
+      'Turn on Privacy Mode in Settings. Press and hold any ₹•••• amount for 1 second to peek — it shows a live 5s → 1s countdown before hiding again.',
   },
   {
     id: 'app-lock',

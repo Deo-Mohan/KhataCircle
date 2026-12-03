@@ -882,11 +882,11 @@ export const CustomerDetailScreen: React.FC = () => {
                 </View>
                 <View style={styles.headerCol2}>
                   <Text style={styles.headerCol2Text}>YOU GAVE</Text>
-                  <Text style={[styles.headerSubtext, { color: colors.inkTertiary }]}>Aapne Diye</Text>
+                  <Text style={[styles.headerSubtext, { color: colors.liabilityPrimary }]}>Aapne Diye</Text>
                 </View>
                 <View style={styles.headerCol3}>
                   <Text style={styles.headerCol3Text}>YOU GOT</Text>
-                  <Text style={[styles.headerSubtext, { color: colors.inkTertiary }]}>Aapko Mile</Text>
+                  <Text style={[styles.headerSubtext, { color: colors.assetPrimary }]}>Aapko Mile</Text>
                 </View>
               </View>
 
@@ -941,9 +941,21 @@ export const CustomerDetailScreen: React.FC = () => {
               {filterState.mode !== 'all' ? 'No Matching Entries Found' : 'No Entries Recorded Yet'}
             </Text>
             <Text style={[styles.emptySubtitle, { color: colors.inkSecondary }]}>
-              {filterState.mode !== 'all'
-                ? 'Try clearing or adjusting your active filter to view more transactions.'
-                : 'Tap "AAPNE DIYE ₹" or "AAPKO MILE ₹" below to record the first transaction.'}
+              {filterState.mode !== 'all' ? (
+                'Try clearing or adjusting your active filter to view more transactions.'
+              ) : (
+                <>
+                  Tap{' '}
+                  <Text style={{ color: colors.liabilityPrimary, fontWeight: '700' }}>
+                    "AAPNE DIYE ₹"
+                  </Text>{' '}
+                  or{' '}
+                  <Text style={{ color: colors.assetPrimary, fontWeight: '700' }}>
+                    "AAPKO MILE ₹"
+                  </Text>{' '}
+                  below to record the first transaction.
+                </>
+              )}
             </Text>
             {filterState.mode !== 'all' && (
               <TouchableOpacity
@@ -2378,7 +2390,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   modalCloseIconBtn: {
-    padding: 4,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalCloseIconText: {
     fontSize: 16,
@@ -2504,7 +2520,10 @@ const styles = StyleSheet.create({
   modalCancelBtn: {
     flex: 1,
     height: 46,
-    borderRadius: 12,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 14,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 0,
     borderWidth: 1.5,
     backgroundColor: '#FFFFFF',
     borderColor: '#E2E8F0',
@@ -2519,7 +2538,10 @@ const styles = StyleSheet.create({
   modalSaveBtn: {
     flex: 1.6,
     height: 46,
-    borderRadius: 12,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
     backgroundColor: '#4F46E5',
     alignItems: 'center',
     justifyContent: 'center',

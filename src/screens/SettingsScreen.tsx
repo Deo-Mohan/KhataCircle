@@ -138,7 +138,7 @@ export const SettingsScreen: React.FC = () => {
       if (timeoutVal === 'immediate' || timeoutVal === '1m' || timeoutVal === '5m') {
         setAutoLockTimeout(timeoutVal);
       }
-      if (bioVal !== null) setBiometricEnabled(bioVal === 'true');
+      if (bioVal !== null) setBiometricEnabled(locked && bioVal === 'true');
       if (toneVal === 'polite' || toneVal === 'short' || toneVal === 'formal') {
         setReminderTone(toneVal);
       }
@@ -175,6 +175,8 @@ export const SettingsScreen: React.FC = () => {
     const performReset = async () => {
       await app.appLock.disableAppLock();
       setIsAppLockEnabled(false);
+      setBiometricEnabled(false);
+      await app.secureStorage.set('kc_pref_biometric_unlock', 'false');
       navigation.navigate('AppLockScreen', { mode: 'setup' });
     };
 
@@ -304,8 +306,18 @@ export const SettingsScreen: React.FC = () => {
   };
 
   const handleToggleBiometric = async (next: boolean) => {
+    if (next && !isAppLockEnabled) {
+      Alert.alert(
+        'PIN Lock Required',
+        'Please set up App PIN Lock first before enabling Fingerprint / Face ID.'
+      );
+      return;
+    }
     setBiometricEnabled(next);
-    if (app) await app.secureStorage.set('kc_pref_biometric_unlock', String(next));
+    if (app) {
+      await app.secureStorage.set('kc_pref_biometric_unlock', String(next));
+      await app.appLock.setBiometricsEnabled(next);
+    }
   };
 
   const handleSelectReminderTone = async (tone: 'polite' | 'short' | 'formal') => {
@@ -728,7 +740,7 @@ export const SettingsScreen: React.FC = () => {
             <View style={styles.rowTextCol}>
               <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Privacy Mode (Hide Balances)</Text>
               <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
-                Mask ₹ amounts as ₹•••• • Hold any amount 2s to peek
+                Mask ₹ amounts as ₹•••• • Hold any amount 1s to peek
               </Text>
             </View>
             <Switch
@@ -739,17 +751,20 @@ export const SettingsScreen: React.FC = () => {
             />
           </View>
 
-          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 12 }]}>
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 12, opacity: isAppLockEnabled ? 1 : 0.5 }]}>
             <View style={styles.rowTextCol}>
               <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Biometric Unlock</Text>
               <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
-                Allow Fingerprint / Face ID with PIN Lock
+                {isAppLockEnabled
+                  ? 'Allow Fingerprint / Face ID with PIN Lock'
+                  : 'Set up PIN Lock above first to enable Fingerprint / Face ID'}
               </Text>
             </View>
             <Switch
-              value={biometricEnabled}
+              value={isAppLockEnabled && biometricEnabled}
               onValueChange={handleToggleBiometric}
-              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              disabled={!isAppLockEnabled}
+              trackColor={{ false: colors.borderSubtle, true: colors.brandPrimary }}
               thumbColor="#FFFFFF"
             />
           </View>
@@ -1345,6 +1360,8 @@ export const SettingsScreen: React.FC = () => {
           if (!app) return;
           await app.appLock.disableAppLock();
           setIsAppLockEnabled(false);
+          setBiometricEnabled(false);
+          await app.secureStorage.set('kc_pref_biometric_unlock', 'false');
           Alert.alert('App PIN Lock', 'PIN security has been disabled.');
         }}
         onClose={() => setShowDisableLockPinModal(false)}

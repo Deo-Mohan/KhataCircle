@@ -4,7 +4,7 @@
  * or sensitive operations (disabling App Lock, restoring backups, etc.).
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   View,
@@ -36,7 +36,37 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
   const { app, colors } = useApp();
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [isVerifying, setIsVerifying] = useState(false);
+
+  const isLockedOut = lockoutSeconds > 0;
+
+  useEffect(() => {
+    if (!visible || !app) return;
+    let active = true;
+    void app.appLock.getLockoutStatus().then((status) => {
+      if (active && status.isLockedOut) {
+        setLockoutSeconds(status.remainingSeconds);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [visible, app]);
+
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setLockoutSeconds((prev) => {
+        if (prev <= 1) {
+          setErrorMsg(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutSeconds]);
 
   const handleClose = () => {
     setPin('');
@@ -45,7 +75,7 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
   };
 
   const handleVerify = async () => {
-    if (!app || isVerifying) return;
+    if (!app || isVerifying || isLockedOut) return;
     if (pin.length < 4) {
       setErrorMsg('Please enter your 4-digit PIN.');
       return;
@@ -57,11 +87,11 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
       const valid = await app.appLock.verifyPin(pin);
       if (!valid) {
         const lockout = await app.appLock.getLockoutStatus();
-        setErrorMsg(
-          lockout.isLockedOut
-            ? `Too many failed attempts. Try again in ${lockout.remainingSeconds}s.`
-            : 'Incorrect PIN. Please try again.'
-        );
+        if (lockout.isLockedOut) {
+          setLockoutSeconds(lockout.remainingSeconds);
+        } else {
+          setErrorMsg('Incorrect PIN. Please try again.');
+        }
         setPin('');
         return;
       }
@@ -88,15 +118,18 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
               styles.input,
               {
                 backgroundColor: colors.surface2,
-                borderColor: errorMsg ? '#EF4444' : colors.borderSubtle,
+                borderColor: errorMsg || isLockedOut ? '#EF4444' : colors.borderSubtle,
                 color: colors.inkPrimary,
+                opacity: isLockedOut ? 0.5 : 1,
               },
             ]}
             value={pin}
             onChangeText={(t) => {
+              if (isLockedOut) return;
               setPin(t.replace(/[^0-9]/g, '').slice(0, 6));
               if (errorMsg) setErrorMsg(null);
             }}
+            editable={!isLockedOut}
             placeholder="••••"
             placeholderTextColor={colors.inkTertiary}
             keyboardType="number-pad"
@@ -105,7 +138,13 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
             autoFocus
           />
 
-          {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+          {isLockedOut ? (
+            <Text style={styles.errorText}>
+              Too many failed attempts. Try again in {lockoutSeconds}s.
+            </Text>
+          ) : errorMsg ? (
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          ) : null}
 
           <View style={styles.btnRow}>
             <TouchableOpacity
@@ -117,9 +156,12 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.btn, { backgroundColor: colors.brandPrimary }]}
+              style={[
+                styles.btn,
+                { backgroundColor: colors.brandPrimary, opacity: isLockedOut ? 0.5 : 1 },
+              ]}
               onPress={handleVerify}
-              disabled={isVerifying}
+              disabled={isVerifying || isLockedOut}
             >
               {isVerifying ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />

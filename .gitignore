@@ -1,5 +1,6 @@
 node_modules
 .expo/
+.easignore
 .env
 .env.local
 .env.*.local

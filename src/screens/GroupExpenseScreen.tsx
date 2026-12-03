@@ -612,7 +612,7 @@ export const GroupExpenseScreen: React.FC = () => {
       {/* Description / Note (Mandatory with focus & visual highlight) */}
       <View style={styles.inputGroup}>
         <View style={styles.labelRow}>
-          <Text style={[styles.label, descriptionError && styles.labelMandatoryError]}>
+          <Text style={[styles.label, { color: colors.inkSecondary }, descriptionError && styles.labelMandatoryError]}>
             Description / Note *
           </Text>
           {descriptionError && (
@@ -623,9 +623,13 @@ export const GroupExpenseScreen: React.FC = () => {
         </View>
         <TextInput
           ref={descriptionInputRef}
-          style={[styles.input, descriptionError && styles.inputMandatoryError]}
+          style={[
+            styles.input,
+            { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+            descriptionError && styles.inputMandatoryError,
+          ]}
           placeholder="e.g. Groceries at Nature's Basket, Dinner"
-          placeholderTextColor={descriptionError ? '#EF4444' : theme.colors.light.inkTertiary}
+          placeholderTextColor={descriptionError ? '#EF4444' : colors.inkTertiary}
           value={description}
           onChangeText={(val) => {
             setDescription(val);
@@ -654,12 +658,12 @@ export const GroupExpenseScreen: React.FC = () => {
       {/* Expense Date Selector (Collapsible Calendar) */}
       <View style={styles.inputGroup}>
         <View style={styles.cardHeaderRow}>
-          <Text style={styles.label}>Expense Date</Text>
+          <Text style={[styles.label, { color: colors.inkSecondary }]}>Expense Date</Text>
           <TouchableOpacity
             onPress={() => setShowCalendar((prev) => !prev)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Text style={styles.toggleCalendarLink}>
+            <Text style={[styles.toggleCalendarLink, { color: colors.brandPrimary }]}>
               {showCalendar ? 'Close Calendar ▴' : 'Change Date ▾'}
             </Text>
           </TouchableOpacity>
@@ -667,14 +671,14 @@ export const GroupExpenseScreen: React.FC = () => {
 
         {/* Compact Clickable Date Bar */}
         <TouchableOpacity
-          style={styles.dateBarRow}
+          style={[styles.dateBarRow, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
           onPress={() => setShowCalendar((prev) => !prev)}
           activeOpacity={0.7}
         >
           <View style={styles.dateBarLeft}>
             <Text style={styles.dateBarCalendarIcon}>📅</Text>
             <View>
-              <Text style={styles.dateBarValueText}>
+              <Text style={[styles.dateBarValueText, { color: colors.inkPrimary }]}>
                 {expenseDate.toLocaleDateString('en-IN', {
                   weekday: 'short',
                   day: 'numeric',
@@ -682,7 +686,7 @@ export const GroupExpenseScreen: React.FC = () => {
                   year: 'numeric',
                 })}
               </Text>
-              <Text style={styles.dateBarHintText}>
+              <Text style={[styles.dateBarHintText, { color: colors.inkSecondary }]}>
                 {expenseDate.toDateString() === new Date().toDateString()
                   ? 'Today'
                   : (() => {
@@ -695,7 +699,7 @@ export const GroupExpenseScreen: React.FC = () => {
               </Text>
             </View>
           </View>
-          <Text style={styles.dateBarChevron}>{showCalendar ? '▴' : '▾'}</Text>
+          <Text style={[styles.dateBarChevron, { color: colors.inkTertiary }]}>{showCalendar ? '▴' : '▾'}</Text>
         </TouchableOpacity>
 
         {/* Quick Preset Chips */}
@@ -703,7 +707,11 @@ export const GroupExpenseScreen: React.FC = () => {
           <TouchableOpacity
             style={[
               styles.quickDateChip,
-              expenseDate.toDateString() === new Date().toDateString() && styles.quickDateChipActive,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+              expenseDate.toDateString() === new Date().toDateString() && {
+                backgroundColor: colors.brandTint,
+                borderColor: colors.brandPrimary,
+              },
             ]}
             onPress={() => {
               setExpenseDate(new Date());
@@ -714,7 +722,11 @@ export const GroupExpenseScreen: React.FC = () => {
             <Text
               style={[
                 styles.quickDateChipText,
-                expenseDate.toDateString() === new Date().toDateString() && styles.quickDateChipTextActive,
+                { color: colors.inkSecondary },
+                expenseDate.toDateString() === new Date().toDateString() && {
+                  color: colors.brandPrimary,
+                  fontWeight: '700',
+                },
               ]}
             >
               Today
@@ -724,11 +736,12 @@ export const GroupExpenseScreen: React.FC = () => {
           <TouchableOpacity
             style={[
               styles.quickDateChip,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
               (() => {
                 const y = new Date();
                 y.setDate(y.getDate() - 1);
                 return expenseDate.toDateString() === y.toDateString();
-              })() && styles.quickDateChipActive,
+              })() && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
             ]}
             onPress={() => {
               const y = new Date();
@@ -741,11 +754,12 @@ export const GroupExpenseScreen: React.FC = () => {
             <Text
               style={[
                 styles.quickDateChipText,
+                { color: colors.inkSecondary },
                 (() => {
                   const y = new Date();
                   y.setDate(y.getDate() - 1);
                   return expenseDate.toDateString() === y.toDateString();
-                })() && styles.quickDateChipTextActive,
+                })() && { color: colors.brandPrimary, fontWeight: '700' },
               ]}
             >
               Yesterday
@@ -755,7 +769,8 @@ export const GroupExpenseScreen: React.FC = () => {
           <TouchableOpacity
             style={[
               styles.quickDateChip,
-              showCalendar && styles.quickDateChipActive,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+              showCalendar && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
             ]}
             onPress={() => setShowCalendar((prev) => !prev)}
             activeOpacity={0.7}
@@ -763,7 +778,8 @@ export const GroupExpenseScreen: React.FC = () => {
             <Text
               style={[
                 styles.quickDateChipText,
-                showCalendar && styles.quickDateChipTextActive,
+                { color: colors.inkSecondary },
+                showCalendar && { color: colors.brandPrimary, fontWeight: '700' },
               ]}
             >
               {showCalendar ? 'Close ▴' : 'Custom ▾'}
@@ -788,7 +804,7 @@ export const GroupExpenseScreen: React.FC = () => {
 
       {/* Payer Selector */}
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Paid by *</Text>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Paid by *</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
           {members.map((m, mIdx) => {
             const mId = m.userId || m.profileId || m.userEmail;
@@ -796,10 +812,20 @@ export const GroupExpenseScreen: React.FC = () => {
             return (
               <TouchableOpacity
                 key={m.id ? `payer_${m.id}` : `payer_idx_${mIdx}_${m.userEmail}`}
-                style={[styles.payerChip, isSelected && styles.payerChipSelected]}
+                style={[
+                  styles.payerChip,
+                  { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                  isSelected && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                ]}
                 onPress={() => setPayerId(mId)}
               >
-                <Text style={[styles.payerChipText, isSelected && styles.payerChipTextSelected]}>
+                <Text
+                  style={[
+                    styles.payerChipText,
+                    { color: colors.inkPrimary },
+                    isSelected && styles.payerChipTextSelected,
+                  ]}
+                >
                   {m.displayName || m.userEmail} {m.userId === profile?.id ? '(You)' : ''}
                 </Text>
               </TouchableOpacity>
@@ -811,21 +837,27 @@ export const GroupExpenseScreen: React.FC = () => {
       {/* Shop & Location */}
       <View style={styles.rowTwoCols}>
         <View style={[styles.inputGroup, { flex: 1 }]}>
-          <Text style={styles.label}>Shop / Store</Text>
+          <Text style={[styles.label, { color: colors.inkSecondary }]}>Shop / Store</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+            ]}
             placeholder="Store name"
-            placeholderTextColor={theme.colors.light.inkTertiary}
+            placeholderTextColor={colors.inkTertiary}
             value={shopName}
             onChangeText={setShopName}
           />
         </View>
         <View style={[styles.inputGroup, { flex: 1 }]}>
-          <Text style={styles.label}>Location</Text>
+          <Text style={[styles.label, { color: colors.inkSecondary }]}>Location</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+            ]}
             placeholder="e.g. Indiranagar"
-            placeholderTextColor={theme.colors.light.inkTertiary}
+            placeholderTextColor={colors.inkTertiary}
             value={locationAddress}
             onChangeText={setLocationAddress}
           />
@@ -1179,10 +1211,9 @@ export const GroupExpenseScreen: React.FC = () => {
       /* Participants Selection & Custom Split Inputs */
       <View style={styles.inputGroup}>
         <View style={styles.participantsHeader}>
-          <Text style={styles.label}>
+          <Text style={[styles.label, { color: colors.inkSecondary }]}>
             Participants ({selectedMemberIds.size} of {members.length} selected)
           </Text>
-      
         </View>
 
         {/* Live Split Validation Bar (Custom ₹ & Percentage %) */}
@@ -1351,7 +1382,7 @@ export const GroupExpenseScreen: React.FC = () => {
           </View>
         )}
 
-        <View style={styles.participantList}>
+        <View style={[styles.participantList, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           {members.map((m, mIdx) => {
             const mId = m.userId || m.profileId || m.userEmail;
             const isChecked = selectedMemberIds.has(mId);
@@ -1360,21 +1391,30 @@ export const GroupExpenseScreen: React.FC = () => {
             const pShare = splitResult.result?.participants.find((p) => p.profileId === mId);
 
             return (
-              <View key={m.id ? `part_${m.id}` : `part_idx_${mIdx}_${m.userEmail}`} style={styles.participantRow}>
+              <View
+                key={m.id ? `part_${m.id}` : `part_idx_${mIdx}_${m.userEmail}`}
+                style={[styles.participantRow, { borderBottomColor: colors.borderSubtle }]}
+              >
                 <TouchableOpacity
                   style={styles.checkArea}
                   onPress={() => toggleParticipant(mId)}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.checkbox, isChecked && styles.checkboxChecked]}>
+                  <View
+                    style={[
+                      styles.checkbox,
+                      { borderColor: colors.borderSubtle, backgroundColor: colors.surface2 },
+                      isChecked && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                    ]}
+                  >
                     <Text style={styles.checkMark}>{isChecked ? '✓' : ''}</Text>
                   </View>
                   <View style={styles.participantInfo}>
-                    <Text style={styles.participantName}>
+                    <Text style={[styles.participantName, { color: colors.inkPrimary }]}>
                       {m.displayName || m.userEmail} {m.userId === profile?.id ? '(You)' : ''}
                     </Text>
                     {isChecked && pShare && (
-                      <Text style={styles.participantShare}>
+                      <Text style={[styles.participantShare, { color: colors.inkSecondary }]}>
                         Share: {formatCurrency(pShare.shareRupees)}
                       </Text>
                     )}
@@ -1461,9 +1501,9 @@ export const GroupExpenseScreen: React.FC = () => {
           <Text style={styles.splitErrorText}>⚠️ {splitResult.error}</Text>
         </View>
       ) : splitResult.result && (
-        <View style={styles.splitPreviewBox}>
-          <Text style={styles.previewTitle}>Split Summary</Text>
-          <Text style={styles.previewSub}>
+        <View style={[styles.splitPreviewBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.previewTitle, { color: colors.inkPrimary }]}>Split Summary</Text>
+          <Text style={[styles.previewSub, { color: colors.inkSecondary }]}>
             Total: {formatCurrency(splitResult.result.totalAmountRupees)} •{' '}
             {splitResult.result.participants.length} participants
           </Text>
@@ -1473,8 +1513,8 @@ export const GroupExpenseScreen: React.FC = () => {
       {/* Receipts & Attachments Section (Max 2 images, 1 PDF) */}
       <View style={styles.inputGroup}>
         <View style={styles.cardHeaderRow}>
-          <Text style={styles.label}>Receipts & Invoices (Optional)</Text>
-          <Text style={styles.attachmentLimitsText}>
+          <Text style={[styles.label, { color: colors.inkSecondary }]}>Receipts & Invoices (Optional)</Text>
+          <Text style={[styles.attachmentLimitsText, { color: colors.inkTertiary }]}>
             Images: {imageCount}/2 • PDF: {pdfCount}/1
           </Text>
         </View>
@@ -1482,25 +1522,45 @@ export const GroupExpenseScreen: React.FC = () => {
         {/* Action buttons to attach image / PDF */}
         <View style={styles.attachBtnRow}>
           <TouchableOpacity
-            style={[styles.attachBtn, imageCount >= 2 && styles.attachBtnDisabled]}
+            style={[
+              styles.attachBtn,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+              imageCount >= 2 && styles.attachBtnDisabled,
+            ]}
             onPress={handlePickImage}
             disabled={imageCount >= 2}
             activeOpacity={0.7}
           >
             <Text style={styles.attachBtnIcon}>📷</Text>
-            <Text style={[styles.attachBtnText, imageCount >= 2 && styles.attachBtnTextDisabled]}>
+            <Text
+              style={[
+                styles.attachBtnText,
+                { color: colors.inkPrimary },
+                imageCount >= 2 && styles.attachBtnTextDisabled,
+              ]}
+            >
               Add Photo ({imageCount}/2)
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.attachBtn, pdfCount >= 1 && styles.attachBtnDisabled]}
+            style={[
+              styles.attachBtn,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+              pdfCount >= 1 && styles.attachBtnDisabled,
+            ]}
             onPress={handlePickPdf}
             disabled={pdfCount >= 1}
             activeOpacity={0.7}
           >
             <Text style={styles.attachBtnIcon}>📄</Text>
-            <Text style={[styles.attachBtnText, pdfCount >= 1 && styles.attachBtnTextDisabled]}>
+            <Text
+              style={[
+                styles.attachBtnText,
+                { color: colors.inkPrimary },
+                pdfCount >= 1 && styles.attachBtnTextDisabled,
+              ]}
+            >
               Add PDF ({pdfCount}/1)
             </Text>
           </TouchableOpacity>

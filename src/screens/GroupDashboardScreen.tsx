@@ -1093,37 +1093,51 @@ export const GroupDashboardScreen: React.FC = () => {
         onRequestClose={() => setShowEditGroupModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.editGroupModalCard}>
+          <View
+            style={[
+              styles.editGroupModalCard,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 },
+            ]}
+          >
             <View style={styles.modalHeaderRow}>
               <View>
-                <Text style={styles.modalTitle}>Edit Group Details</Text>
-                <Text style={styles.modalSubtitle}>Change name, category, and description</Text>
+                <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>Edit Group Details</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.inkSecondary }]}>
+                  Change name, category, and description
+                </Text>
               </View>
               <TouchableOpacity
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { backgroundColor: colors.surface2 }]}
                 onPress={() => setShowEditGroupModal(false)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: colors.inkSecondary }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
               {/* Group Name */}
               <View style={styles.editGroupFieldGroup}>
-                <Text style={styles.editGroupFieldLabel}>GROUP NAME *</Text>
+                <Text style={[styles.editGroupFieldLabel, { color: colors.inkTertiary }]}>GROUP NAME *</Text>
                 <TextInput
-                  style={styles.editGroupInput}
+                  style={[
+                    styles.editGroupInput,
+                    {
+                      backgroundColor: colors.surface2,
+                      borderColor: colors.borderSubtle,
+                      color: colors.inkPrimary,
+                    },
+                  ]}
                   value={editTitle}
                   onChangeText={setEditTitle}
                   placeholder="e.g. Goa Trip 2026, Flat 402"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.inkTertiary}
                 />
               </View>
 
               {/* Category */}
               <View style={styles.editGroupFieldGroup}>
-                <Text style={styles.editGroupFieldLabel}>CATEGORY</Text>
+                <Text style={[styles.editGroupFieldLabel, { color: colors.inkTertiary }]}>CATEGORY</Text>
                 <View style={styles.editCategoryGrid}>
                   {CATEGORIES.map((cat) => {
                     const isSelected = editCategory === cat.key;
@@ -1132,7 +1146,10 @@ export const GroupDashboardScreen: React.FC = () => {
                         key={cat.key}
                         style={[
                           styles.editCategoryCard,
-                          isSelected && styles.editCategoryCardSelected,
+                          {
+                            backgroundColor: isSelected ? colors.brandTint : colors.surface2,
+                            borderColor: isSelected ? colors.brandPrimary : colors.borderSubtle,
+                          },
                         ]}
                         onPress={() => setEditCategory(cat.key)}
                         activeOpacity={0.7}
@@ -1141,6 +1158,7 @@ export const GroupDashboardScreen: React.FC = () => {
                         <Text
                           style={[
                             styles.editCategoryText,
+                            { color: isSelected ? colors.brandPrimary : colors.inkSecondary },
                             isSelected && styles.editCategoryTextSelected,
                           ]}
                         >
@@ -1154,13 +1172,22 @@ export const GroupDashboardScreen: React.FC = () => {
 
               {/* Description */}
               <View style={styles.editGroupFieldGroup}>
-                <Text style={styles.editGroupFieldLabel}>DESCRIPTION / NOTES (OPTIONAL)</Text>
+                <Text style={[styles.editGroupFieldLabel, { color: colors.inkTertiary }]}>
+                  DESCRIPTION / NOTES (OPTIONAL)
+                </Text>
                 <TextInput
-                  style={styles.editGroupTextArea}
+                  style={[
+                    styles.editGroupTextArea,
+                    {
+                      backgroundColor: colors.surface2,
+                      borderColor: colors.borderSubtle,
+                      color: colors.inkPrimary,
+                    },
+                  ]}
                   value={editDescription}
                   onChangeText={setEditDescription}
                   placeholder="Add trip itinerary, apartment rules, or purpose..."
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.inkTertiary}
                   multiline={true}
                   numberOfLines={3}
                   textAlignVertical="top"
@@ -1169,13 +1196,22 @@ export const GroupDashboardScreen: React.FC = () => {
 
               {/* Cycle Budget Target */}
               <View style={styles.editGroupFieldGroup}>
-                <Text style={styles.editGroupFieldLabel}>CYCLE BUDGET TARGET (₹, OPTIONAL)</Text>
+                <Text style={[styles.editGroupFieldLabel, { color: colors.inkTertiary }]}>
+                  CYCLE BUDGET TARGET (₹, OPTIONAL)
+                </Text>
                 <TextInput
-                  style={styles.editGroupInput}
+                  style={[
+                    styles.editGroupInput,
+                    {
+                      backgroundColor: colors.surface2,
+                      borderColor: colors.borderSubtle,
+                      color: colors.inkPrimary,
+                    },
+                  ]}
                   value={editCycleBudgetStr}
                   onChangeText={(val) => setEditCycleBudgetStr(val.replace(/[^0-9.]/g, ''))}
                   placeholder="e.g. 25000 (leave blank to remove)"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.inkTertiary}
                   keyboardType="numeric"
                 />
               </View>
@@ -1197,6 +1233,7 @@ export const GroupDashboardScreen: React.FC = () => {
               <TouchableOpacity
                 style={[
                   styles.editGroupSaveBtn,
+                  { backgroundColor: colors.brandPrimary },
                   (!editTitle.trim() || isSavingGroup) && styles.editGroupSaveBtnDisabled,
                 ]}
                 onPress={handleSaveGroup}
@@ -2024,7 +2061,10 @@ const styles = StyleSheet.create({
   editGroupCancelBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 12,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 14,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 0,
     borderWidth: 1.5,
     backgroundColor: '#FFFFFF',
     borderColor: '#E2E8F0',
@@ -2039,7 +2079,10 @@ const styles = StyleSheet.create({
   editGroupSaveBtn: {
     flex: 1.5,
     height: 44,
-    borderRadius: 12,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
     backgroundColor: '#4F46E5',
     alignItems: 'center',
     justifyContent: 'center',

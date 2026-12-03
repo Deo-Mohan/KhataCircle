@@ -350,52 +350,56 @@ export const RecurringExpensesScreen: React.FC = () => {
                 ]}
               >
                 <View style={styles.billTopRow}>
-                  <View style={styles.billIconWrapper}>
+                  <View style={[styles.billIconWrapper, { backgroundColor: colors.surface2 }]}>
                     <Text style={styles.billIcon}>{getCategoryIcon(bill.category)}</Text>
                   </View>
 
                   <View style={styles.billMainCol}>
                     <View style={styles.billTitleRow}>
-                      <Text style={styles.billTitle} numberOfLines={1}>
+                      <Text style={[styles.billTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
                         {bill.title}
                       </Text>
                       {!bill.isActive && (
-                        <View style={styles.pausedBadge}>
-                          <Text style={styles.pausedBadgeText}>PAUSED</Text>
+                        <View style={[styles.pausedBadge, { backgroundColor: colors.surface2 }]}>
+                          <Text style={[styles.pausedBadgeText, { color: colors.inkTertiary }]}>PAUSED</Text>
                         </View>
                       )}
                     </View>
-                    <Text style={styles.billPayerText}>
-                      Paid by <Text style={{ fontWeight: '700', color: '#0F172A' }}>{payer}</Text> • {bill.category}
+                    <Text style={[styles.billPayerText, { color: colors.inkSecondary }]}>
+                      Paid by <Text style={{ fontWeight: '700', color: colors.inkPrimary }}>{payer}</Text> • {bill.category}
                     </Text>
-                    <Text style={styles.billScheduleText}>
-                      📅 Due on the <Text style={{ fontWeight: '700' }}>{bill.dayOfMonth}{getOrdinalSuffix(bill.dayOfMonth)}</Text> of every month
+                    <Text style={[styles.billScheduleText, { color: colors.inkTertiary }]}>
+                      📅 Due on the <Text style={{ fontWeight: '700', color: colors.inkSecondary }}>{bill.dayOfMonth}{getOrdinalSuffix(bill.dayOfMonth)}</Text> of every month
                     </Text>
                   </View>
 
                   <View style={styles.billAmountCol}>
-                    <Text style={styles.billAmount}>{formatCurrency(bill.amount)}</Text>
+                    <Text style={[styles.billAmount, { color: colors.inkPrimary }]}>{formatCurrency(bill.amount)}</Text>
                     <Switch
                       value={bill.isActive}
                       onValueChange={(val) => handleToggleActive(bill, val)}
-                      trackColor={{ false: '#CBD5E1', true: '#6366F1' }}
-                      thumbColor={bill.isActive ? '#FFFFFF' : '#F1F5F9'}
+                      trackColor={{ false: colors.borderSubtle, true: colors.brandPrimary }}
+                      thumbColor={bill.isActive ? '#FFFFFF' : colors.surface2}
                     />
                   </View>
                 </View>
 
                 {/* Status Bar & Actions */}
-                <View style={styles.billBottomRow}>
+                <View style={[styles.billBottomRow, { borderTopColor: colors.borderSubtle }]}>
                   <View
                     style={[
                       styles.statusPill,
-                      isProcessedThisMonth ? styles.statusPillLogged : styles.statusPillPending,
+                      isProcessedThisMonth
+                        ? { backgroundColor: colors.assetBg }
+                        : { backgroundColor: colors.brandTint },
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusPillText,
-                        isProcessedThisMonth ? styles.statusTextLogged : styles.statusTextPending,
+                        isProcessedThisMonth
+                          ? { color: colors.assetPrimary }
+                          : { color: colors.brandPrimary },
                       ]}
                     >
                       {isProcessedThisMonth ? '✓ Logged for this Month' : '⏳ Pending for this Month'}
@@ -404,15 +408,15 @@ export const RecurringExpensesScreen: React.FC = () => {
 
                   <View style={styles.billActionRow}>
                     <TouchableOpacity
-                      style={styles.logNowBtn}
+                      style={[styles.logNowBtn, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}
                       onPress={() => handleManualProcessNow(bill)}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.logNowBtnText}>⚡ Log Now</Text>
+                      <Text style={[styles.logNowBtnText, { color: colors.brandPrimary }]}>⚡ Log Now</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={styles.iconBtn}
+                      style={[styles.iconBtn, { backgroundColor: colors.surface2 }]}
                       onPress={() => handleOpenEditModal(bill)}
                       activeOpacity={0.7}
                     >
@@ -420,7 +424,7 @@ export const RecurringExpensesScreen: React.FC = () => {
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={styles.iconBtn}
+                      style={[styles.iconBtn, { backgroundColor: colors.surface2 }]}
                       onPress={() => handleDelete(bill)}
                       activeOpacity={0.7}
                     >
@@ -442,46 +446,54 @@ export const RecurringExpensesScreen: React.FC = () => {
         onRequestClose={() => setShowModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface1 }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
+              <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>
                 {editingBill ? 'Edit Recurring Bill' : 'New Recurring Bill'}
               </Text>
               <TouchableOpacity onPress={() => setShowModal(false)}>
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: colors.inkSecondary }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.fieldLabel}>BILL TITLE</Text>
+              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>BILL TITLE</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary }]}
                 placeholder="e.g. House Rent, Wi-Fi Fiber, Cook"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.inkTertiary}
                 value={formTitle}
                 onChangeText={setFormTitle}
               />
 
-              <Text style={styles.fieldLabel}>AMOUNT (₹)</Text>
+              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>AMOUNT (₹)</Text>
               <TextInput
-                style={[styles.input, styles.amountInput]}
+                style={[styles.input, styles.amountInput, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary }]}
                 placeholder="0.00"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.inkTertiary}
                 keyboardType="numeric"
                 value={formAmount}
                 onChangeText={setFormAmount}
               />
 
-              <Text style={styles.fieldLabel}>DUE DAY OF MONTH</Text>
+              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>DUE DAY OF MONTH</Text>
               <View style={styles.dayPillsRow}>
                 {[1, 5, 10, 15, 25].map((d) => (
                   <TouchableOpacity
                     key={d}
-                    style={[styles.dayPill, formDay === d && styles.dayPillActive]}
+                    style={[
+                      styles.dayPill,
+                      { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      formDay === d && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                    ]}
                     onPress={() => setFormDay(d)}
                   >
                     <Text
-                      style={[styles.dayPillText, formDay === d && styles.dayPillTextActive]}
+                      style={[
+                        styles.dayPillText,
+                        { color: colors.inkSecondary },
+                        formDay === d && { color: '#FFFFFF', fontWeight: '700' },
+                      ]}
                     >
                       {d}{getOrdinalSuffix(d)}
                     </Text>
@@ -489,19 +501,29 @@ export const RecurringExpensesScreen: React.FC = () => {
                 ))}
               </View>
 
-              <Text style={styles.fieldLabel}>WHO PAYS THIS BILL?</Text>
+              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>WHO PAYS THIS BILL?</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
-                {members.map((m) => {
-                  const pid = m.profileId || m.userId;
+                {members.map((m, idx) => {
+                  const pid = m.profileId || m.userId || m.id || `member-${idx}`;
                   const isSelected = formPayerId === pid;
                   const name = profile && pid === profile.id ? 'You' : m.displayName || 'Member';
                   return (
                     <TouchableOpacity
                       key={pid}
-                      style={[styles.payerChip, isSelected && styles.payerChipActive]}
+                      style={[
+                        styles.payerChip,
+                        { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                        isSelected && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                      ]}
                       onPress={() => setFormPayerId(pid)}
                     >
-                      <Text style={[styles.payerChipText, isSelected && styles.payerChipTextActive]}>
+                      <Text
+                        style={[
+                          styles.payerChipText,
+                          { color: colors.inkSecondary },
+                          isSelected && { color: '#FFFFFF', fontWeight: '700' },
+                        ]}
+                      >
                         {name}
                       </Text>
                     </TouchableOpacity>
@@ -509,40 +531,50 @@ export const RecurringExpensesScreen: React.FC = () => {
                 })}
               </ScrollView>
 
-              <Text style={styles.fieldLabel}>CATEGORY</Text>
+              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>CATEGORY</Text>
               <View style={styles.categoryPillsRow}>
                 {['Rent', 'Wi-Fi', 'Maid / Help', 'Newspaper', 'Electricity', 'Other'].map((cat) => (
                   <TouchableOpacity
                     key={cat}
-                    style={[styles.catPill, formCategory === cat && styles.catPillActive]}
+                    style={[
+                      styles.catPill,
+                      { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      formCategory === cat && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                    ]}
                     onPress={() => setFormCategory(cat)}
                   >
-                    <Text style={[styles.catPillText, formCategory === cat && styles.catPillTextActive]}>
+                    <Text
+                      style={[
+                        styles.catPillText,
+                        { color: colors.inkSecondary },
+                        formCategory === cat && { color: '#FFFFFF', fontWeight: '700' },
+                      ]}
+                    >
                       {cat}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <Text style={styles.fieldLabel}>NOTES (OPTIONAL)</Text>
+              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>NOTES (OPTIONAL)</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary }]}
                 placeholder="Account number, vendor contact, etc."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.inkTertiary}
                 value={formNotes}
                 onChangeText={setFormNotes}
               />
 
               <View style={styles.modalBtnRow}>
                 <TouchableOpacity
-                  style={styles.cancelBtn}
+                  style={[styles.cancelBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}
                   onPress={() => setShowModal(false)}
                 >
-                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                  <Text style={[styles.cancelBtnText, { color: colors.inkSecondary }]}>Cancel</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.saveBtn}
+                  style={[styles.saveBtn, { backgroundColor: colors.brandPrimary }]}
                   onPress={handleSaveBill}
                   disabled={isSaving}
                 >

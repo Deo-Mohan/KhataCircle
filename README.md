@@ -49,7 +49,7 @@ KhataCircle is an offline-first personal ledger and shared expense tracker for i
 flowchart LR
     UI["React Native Screens & Components"] --> Hook["Custom Hooks (useCustomersList, useGroupWorkspace)"]
     Hook --> LocalDB["On-Device SQLite (Offline-First)"]
-    Hook --> Privacy["PrivacyAmount (₹•••• + 2s Hold-to-Peek)"]
+    Hook --> Privacy["PrivacyAmount (₹•••• + 1s Hold-to-Peek)"]
     LocalDB --> SyncQ["Sync Queue (Pending Changes)"]
     SyncQ -->|When Online| Cloud["Encrypted Cloud Sync (Multi-Device)"]
     UI --> Share["WhatsApp / Telegram / PDF / CSV / Tally XML / UPI QR"]
@@ -98,8 +98,8 @@ flowchart LR
 ### Privacy, Security & Exports
 | Feature | Details |
 | :--- | :--- |
-| **Privacy Mode (`₹••••`)** | Masks all balances; hold any amount **2s** to peek with a live `5s → 1s` countdown |
-| **App PIN & Biometrics** | 4-digit PIN + Fingerprint / Face ID unlock |
+| **Privacy Mode (`₹••••`)** | Masks all balances; hold any amount **1s** to peek with a live `5s → 1s` countdown |
+| **App PIN & Biometrics** | 4-digit PIN (PBKDF2-SHA256 + lockout timer) & Fingerprint / Face ID (requires PIN) |
 | **Auto-Lock Timeout** | Re-locks automatically after `Immediate`, `1 min`, or `5 min` in background |
 | **Haptic Feedback** | Tactile feedback on PIN entry, swipe gestures, and privacy peek |
 | **WhatsApp & UPI** | Polite / Short / Formal reminder tones, optional UPI link, & Receive QR |

@@ -132,14 +132,15 @@ export const CreateGroupScreen: React.FC = () => {
 
       {/* Category Selector */}
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Category</Text>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Category</Text>
         <View style={styles.categoryGrid}>
           {CATEGORIES.map((cat) => (
             <TouchableOpacity
               key={cat.key}
               style={[
                 styles.categoryCard,
-                category === cat.key && styles.categoryCardSelected,
+                { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                category === cat.key && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
               ]}
               onPress={() => setCategory(cat.key)}
             >
@@ -147,7 +148,8 @@ export const CreateGroupScreen: React.FC = () => {
               <Text
                 style={[
                   styles.categoryLabel,
-                  category === cat.key && styles.categoryLabelSelected,
+                  { color: colors.inkSecondary },
+                  category === cat.key && { color: colors.brandPrimary, fontWeight: '700' },
                 ]}
               >
                 {cat.label}
@@ -159,11 +161,19 @@ export const CreateGroupScreen: React.FC = () => {
 
       {/* Description */}
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Description (Optional)</Text>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Description (Optional)</Text>
         <TextInput
-          style={[styles.input, styles.textArea]}
+          style={[
+            styles.input,
+            styles.textArea,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: colors.borderSubtle,
+              color: colors.inkPrimary,
+            },
+          ]}
           placeholder="Add quick notes or guidelines for members..."
-          placeholderTextColor={theme.colors.light.inkTertiary}
+          placeholderTextColor={colors.inkTertiary}
           value={description}
           onChangeText={setDescription}
           multiline
@@ -173,8 +183,8 @@ export const CreateGroupScreen: React.FC = () => {
 
       {/* Members for Personal Record */}
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Circle Members (Write Names on Your Own)</Text>
-        <Text style={styles.inputHelp}>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Circle Members (Write Names on Your Own)</Text>
+        <Text style={[styles.inputHelp, { color: colors.inkTertiary }]}>
           Type a name and press Enter or comma (,) to pop in a member pill. Press × or Backspace on an empty field to remove.
         </Text>
         <TagInput
@@ -204,18 +214,18 @@ export const CreateGroupScreen: React.FC = () => {
       </View>
 
       {/* Open Join Option */}
-      <View style={styles.settingCard}>
+      <View style={[styles.settingCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.switchRow}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={styles.switchTitle}>Open Join Mode</Text>
-            <Text style={styles.switchSubtitle}>
+            <Text style={[styles.switchTitle, { color: colors.inkPrimary }]}>Open Join Mode</Text>
+            <Text style={[styles.switchSubtitle, { color: colors.inkSecondary }]}>
               Allow members with code to join automatically without waiting for your approval
             </Text>
           </View>
           <Switch
             value={openJoin}
             onValueChange={setOpenJoin}
-            trackColor={{ false: '#CBD5E1', true: theme.colors.light.brandPrimary }}
+            trackColor={{ false: colors.borderSubtle, true: colors.brandPrimary }}
             thumbColor="#FFFFFF"
           />
         </View>
@@ -223,7 +233,11 @@ export const CreateGroupScreen: React.FC = () => {
 
       {/* Submit Button */}
       <TouchableOpacity
-        style={[styles.submitButton, (!title.trim() || isLoading) && styles.submitButtonDisabled]}
+        style={[
+          styles.submitButton,
+          { backgroundColor: colors.brandPrimary },
+          (!title.trim() || isLoading) && { opacity: 0.5 },
+        ]}
         disabled={!title.trim() || isLoading}
         onPress={handleCreateGroup}
         activeOpacity={0.8}

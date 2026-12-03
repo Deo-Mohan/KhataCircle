@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
-import { AppState, AppStateStatus } from 'react-native';
+import { AppState } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from './types';
@@ -53,22 +53,21 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export const RootNavigator: React.FC = () => {
   const { app, colors } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const appStateRef = useRef<AppStateStatus>((AppState.currentState as AppStateStatus) || 'active');
   const backgroundAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', async (nextState) => {
-      const prevState = appStateRef.current;
-      appStateRef.current = nextState;
 
-      if (nextState === 'background' || nextState === 'inactive') {
-        if (backgroundAtRef.current === null) {
+      if (nextState === 'background') {
+        const state = navigation.getState();
+        const currentRoute = state?.routes?.[state.routes.length - 1]?.name;
+        if (currentRoute !== 'AppLockScreen' && currentRoute !== 'Splash' && backgroundAtRef.current === null) {
           backgroundAtRef.current = Date.now();
         }
         return;
       }
 
-      if (prevState !== 'active' && nextState === 'active' && backgroundAtRef.current !== null) {
+      if (nextState === 'active' && backgroundAtRef.current !== null) {
         const elapsedMs = Date.now() - backgroundAtRef.current;
         backgroundAtRef.current = null;
 

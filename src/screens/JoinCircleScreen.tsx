@@ -17,12 +17,25 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Modal,
 } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { theme } from '../utils/theme';
+import { triggerLightHaptic, triggerSuccessHaptic } from '../utils/haptics';
+
+function extractJoinCodeFromQr(rawData: string): string | null {
+  const trimmed = (rawData || '').trim();
+  if (!trimmed) return null;
+
+  const codeParamMatch = trimmed.match(/[?&]code=([a-zA-Z0-9-]+)/i);
+  const candidate = codeParamMatch?.[1] || trimmed;
+  const cleaned = candidate.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  return cleaned.length >= 8 ? cleaned.slice(0, 8) : null;
+}
 
 type RouteProps = RouteProp<RootStackParamList, 'JoinCircle'>;
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
@@ -30,10 +43,14 @@ type NavProps = NativeStackNavigationProp<RootStackParamList>;
 export const JoinCircleScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
-  const { app, isOnline, colors } = useApp();
+  const { app, isOnline, colors, hapticsEnabled } = useApp();
 
   const [code, setCode] = useState<string>(route.params?.initialCode || '');
   const [isValidating, setIsValidating] = useState<boolean>(false);
+  const [showScanner, setShowScanner] = useState<boolean>(false);
+  const [scanLocked, setScanLocked] = useState<boolean>(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [permission, requestPermission] = useCameraPermissions();
 
   // Format code to XXXX-XXXX uppercase
   const handleCodeChange = (text: string) => {
@@ -46,8 +63,8 @@ export const JoinCircleScreen: React.FC = () => {
     }
   };
 
-  const handleValidate = async () => {
-    const raw = code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const validateRawCode = async (rawInput: string) => {
+    const raw = rawInput.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (raw.length < 8) {
       Alert.alert('Invalid Code', 'Please enter a valid 8-character Circle join code (e.g. G7K4-X9P2).');
       return;
@@ -86,6 +103,44 @@ export const JoinCircleScreen: React.FC = () => {
     } finally {
       setIsValidating(false);
     }
+  };
+
+  const handleValidate = async () => {
+    await validateRawCode(code);
+  };
+
+  const handleOpenScanner = async () => {
+    triggerLightHaptic(hapticsEnabled);
+    setScanError(null);
+    setScanLocked(false);
+
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        Alert.alert(
+          'Camera Permission Needed',
+          'Please allow camera access to scan a KhataCircle invite QR code.'
+        );
+        return;
+      }
+    }
+    setShowScanner(true);
+  };
+
+  const handleBarcodeScanned = ({ data }: { data: string }) => {
+    if (scanLocked) return;
+    const extracted = extractJoinCodeFromQr(data);
+    if (!extracted) {
+      setScanError('Not a valid KhataCircle invite QR code.');
+      return;
+    }
+
+    setScanLocked(true);
+    setScanError(null);
+    triggerSuccessHaptic(hapticsEnabled);
+    setShowScanner(false);
+    setCode(`${extracted.slice(0, 4)}-${extracted.slice(4, 8)}`);
+    void validateRawCode(extracted);
   };
 
   return (
@@ -128,7 +183,12 @@ export const JoinCircleScreen: React.FC = () => {
         )}
 
         <TouchableOpacity
-          style={[styles.btn, styles.btnPrimary, isValidating && styles.btnDisabled]}
+          style={[
+            styles.btn,
+            styles.btnPrimary,
+            { backgroundColor: colors.brandPrimary },
+            isValidating && styles.btnDisabled,
+          ]}
           onPress={handleValidate}
           disabled={isValidating}
           activeOpacity={0.8}
@@ -139,7 +199,67 @@ export const JoinCircleScreen: React.FC = () => {
             <Text style={styles.btnPrimaryText}>Continue</Text>
           )}
         </TouchableOpacity>
+
+        <View style={styles.orRow}>
+          <View style={[styles.orLine, { backgroundColor: colors.borderSubtle }]} />
+          <Text style={[styles.orText, { color: colors.inkTertiary }]}>OR</Text>
+          <View style={[styles.orLine, { backgroundColor: colors.borderSubtle }]} />
+        </View>
+
+        <TouchableOpacity
+          style={[
+            styles.scanBtn,
+            { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+          ]}
+          onPress={() => void handleOpenScanner()}
+          disabled={isValidating}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.scanBtnText, { color: colors.brandPrimary }]}>
+            📷 Scan Circle QR Code
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
+
+      {/* QR Code Scanner Modal */}
+      <Modal
+        visible={showScanner}
+        animationType="slide"
+        onRequestClose={() => setShowScanner(false)}
+      >
+        <View style={styles.scannerContainer}>
+          <CameraView
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            onBarcodeScanned={scanLocked ? undefined : handleBarcodeScanned}
+          />
+          <View style={styles.scannerOverlay}>
+            <View style={styles.scannerHeader}>
+              <Text style={styles.scannerTitle}>Scan Circle QR</Text>
+              <TouchableOpacity
+                style={styles.scannerCloseBtn}
+                onPress={() => setShowScanner(false)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.scannerCloseText}>✕ Close</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.scannerFrameBox}>
+              <View style={styles.scannerFrame} />
+              <Text style={styles.scannerHint}>
+                Point camera at the QR code on your friend&apos;s phone
+              </Text>
+              {scanError ? (
+                <View style={styles.scannerErrorPill}>
+                  <Text style={styles.scannerErrorText}>{scanError}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 };
@@ -234,6 +354,102 @@ const styles = StyleSheet.create({
   btnPrimaryText: {
     color: '#FFFFFF',
     fontSize: 16,
+    fontWeight: '700',
+  },
+  orRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 16,
+    gap: 10,
+  },
+  orLine: {
+    flex: 1,
+    height: 1,
+  },
+  orText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  scanBtn: {
+    height: 50,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 14,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 0,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scanBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  scannerContainer: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  scannerOverlay: {
+    flex: 1,
+    justifyContent: 'space-between',
+    padding: 20,
+    paddingTop: Platform.OS === 'ios' ? 56 : 36,
+    paddingBottom: 48,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  scannerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  scannerTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  scannerCloseBtn: {
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  scannerCloseText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  scannerFrameBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+  },
+  scannerFrame: {
+    width: 230,
+    height: 230,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: '#34D399',
+    backgroundColor: 'transparent',
+  },
+  scannerHint: {
+    color: '#F8FAFC',
+    fontSize: 13.5,
+    fontWeight: '600',
+    marginTop: 18,
+    textAlign: 'center',
+  },
+  scannerErrorPill: {
+    marginTop: 12,
+    backgroundColor: 'rgba(220, 38, 38, 0.9)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  scannerErrorText: {
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '700',
   },
 });

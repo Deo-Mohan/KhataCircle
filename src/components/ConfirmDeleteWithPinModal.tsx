@@ -31,7 +31,7 @@ export const ConfirmDeleteWithPinModal: React.FC<ConfirmDeleteWithPinModalProps>
   onConfirm,
   onClose,
 }) => {
-  const { app } = useApp();
+  const { app, colors } = useApp();
   const [isPinRequired, setIsPinRequired] = useState(false);
   const [enteredPin, setEnteredPin] = useState('');
   const [pinError, setPinError] = useState('');
@@ -98,57 +98,69 @@ export const ConfirmDeleteWithPinModal: React.FC<ConfirmDeleteWithPinModalProps>
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
           {/* Header Warning Icon */}
-          <View style={styles.iconCircle}>
+          <View style={[styles.iconCircle, { backgroundColor: colors.liabilityBg }]}>
             <Text style={styles.iconText}>🗑️</Text>
           </View>
 
-          <Text style={styles.title}>
+          <Text style={[styles.title, { color: colors.inkPrimary }]}>
             Delete {itemType === 'customer' ? 'Customer' : 'Circle'}?
           </Text>
 
-          <Text style={styles.desc}>
-            Are you sure you want to delete <Text style={styles.boldTitle}>"{itemTitle}"</Text>? All
+          <Text style={[styles.desc, { color: colors.inkSecondary }]}>
+            Are you sure you want to delete <Text style={[styles.boldTitle, { color: colors.inkPrimary }]}>"{itemTitle}"</Text>? All
             associated records, transactions, and balances will be permanently removed.
           </Text>
 
           {isCheckingLock ? (
-            <ActivityIndicator style={{ marginVertical: 16 }} color="#4F46E5" />
+            <ActivityIndicator style={{ marginVertical: 16 }} color={colors.brandPrimary} />
           ) : isPinRequired ? (
-            <View style={styles.pinSection}>
+            <View style={[styles.pinSection, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
               <View style={styles.pinHeader}>
-                <Text style={styles.pinLabel}>🔒 ENTER APP LOCK PIN</Text>
-                <Text style={styles.pinHint}>Required for secure deletion</Text>
+                <Text style={[styles.pinLabel, { color: colors.inkPrimary }]}>🔒 ENTER APP LOCK PIN</Text>
+                <Text style={[styles.pinHint, { color: colors.inkTertiary }]}>Required for secure deletion</Text>
               </View>
 
               <TextInput
-                style={[styles.pinInput, Boolean(pinError) && styles.pinInputError]}
+                style={[
+                  styles.pinInput,
+                  { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+                  Boolean(pinError) && { borderColor: colors.liabilityPrimary },
+                ]}
                 value={enteredPin}
                 onChangeText={(val) => {
                   setEnteredPin(val.replace(/[^0-9]/g, ''));
                   if (pinError) setPinError('');
                 }}
                 placeholder="••••"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.inkTertiary}
                 keyboardType="number-pad"
                 secureTextEntry
                 maxLength={6}
                 autoFocus
               />
 
-              {Boolean(pinError) && <Text style={styles.errorText}>{pinError}</Text>}
+              {Boolean(pinError) && <Text style={[styles.errorText, { color: colors.liabilityPrimary }]}>{pinError}</Text>}
             </View>
           ) : null}
 
           {/* Action Buttons */}
           <View style={styles.btnRow}>
-            <TouchableOpacity style={styles.cancelBtn} onPress={onClose} disabled={isDeleting}>
-              <Text style={styles.cancelBtnText}>Cancel</Text>
+            <TouchableOpacity
+              style={[styles.cancelBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}
+              onPress={onClose}
+              disabled={isDeleting}
+            >
+              <Text style={[styles.cancelBtnText, { color: colors.inkSecondary }]}>Cancel</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.deleteBtn, isDeleting && styles.deleteBtnDisabled]}
+              style={[
+                styles.deleteBtn,
+                { backgroundColor: colors.liabilityPrimary },
+                isDeleting && styles.deleteBtnDisabled,
+              ]}
               onPress={handleConfirm}
               disabled={isDeleting || isCheckingLock}
             >

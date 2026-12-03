@@ -376,7 +376,7 @@ export const CustomerAnalyticsScreen: React.FC = () => {
           <View style={styles.chartWrapper}>
             <View style={styles.donutSvgContainer}>
               <Svg width={160} height={160} viewBox="0 0 160 160">
-                <G rotation="-90" origin="80, 80">
+                <G transform="rotate(-90 80 80)">
                   <SvgCircle
                     cx="80"
                     cy="80"
@@ -619,19 +619,22 @@ export const CustomerAnalyticsScreen: React.FC = () => {
           Statements, Sharing &amp; Accounting Export
         </Text>
         <Text style={[styles.exportSectionSub, { color: colors.inkSecondary }]}>
-          Active period: <Text style={{ fontWeight: '800', color: '#4338CA' }}>{periodLabel}</Text> ({sortedTransactions.length} entries)
+          Active period: <Text style={{ fontWeight: '800', color: colors.brandPrimary }}>{periodLabel}</Text> ({sortedTransactions.length} entries)
         </Text>
 
         <View style={styles.exportButtonsCol}>
           {/* Share Button with Share, WhatsApp & Telegram Icons */}
           <TouchableOpacity
-            style={styles.shareStatementBtn}
+            style={[
+              styles.shareStatementBtn,
+              { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary },
+            ]}
             onPress={() => setShowShareModal(true)}
             activeOpacity={0.85}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <ShareNetworkIcon size={18} color="#15803D" />
-              <Text style={styles.shareStatementBtnText}>Share</Text>
+              <ShareNetworkIcon size={18} color={colors.assetPrimary} />
+              <Text style={[styles.shareStatementBtnText, { color: colors.assetPrimary }]}>Share</Text>
               <WhatsAppLogoIcon size={19} />
               <TelegramLogoIcon size={19} />
             </View>
@@ -639,7 +642,7 @@ export const CustomerAnalyticsScreen: React.FC = () => {
 
           {/* Direct PDF Statement */}
           <TouchableOpacity
-            style={styles.pdfButton}
+            style={[styles.pdfButton, { backgroundColor: colors.brandPrimary }]}
             onPress={handleGeneratePdf}
             disabled={isGeneratingPdf}
             activeOpacity={0.85}
@@ -654,28 +657,39 @@ export const CustomerAnalyticsScreen: React.FC = () => {
           {/* Excel & Tally Row */}
           <View style={styles.exportTwoColRow}>
             <TouchableOpacity
-              style={styles.excelExportBtn}
+              style={[
+                styles.excelExportBtn,
+                { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary },
+              ]}
               onPress={handleExportExcel}
               disabled={isExportingExcel}
               activeOpacity={0.85}
             >
               {isExportingExcel ? (
-                <ActivityIndicator size="small" color="#059669" />
+                <ActivityIndicator size="small" color={colors.assetPrimary} />
               ) : (
-                <Text style={styles.excelExportBtnText}>📊 Excel (.csv)</Text>
+                <Text style={[styles.excelExportBtnText, { color: colors.assetPrimary }]}>📊 Excel (.csv)</Text>
               )}
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.tallyExportBtn}
+              style={[
+                styles.tallyExportBtn,
+                {
+                  backgroundColor: isDarkMode ? '#2B2111' : '#FFFBEB',
+                  borderColor: isDarkMode ? '#D97706' : '#FDE68A',
+                },
+              ]}
               onPress={handleExportTally}
               disabled={isExportingTally}
               activeOpacity={0.85}
             >
               {isExportingTally ? (
-                <ActivityIndicator size="small" color="#D97706" />
+                <ActivityIndicator size="small" color={isDarkMode ? '#FBBF24' : '#D97706'} />
               ) : (
-                <Text style={styles.tallyExportBtnText}>🏛️ Tally (.xml)</Text>
+                <Text style={[styles.tallyExportBtnText, { color: isDarkMode ? '#FBBF24' : '#B45309' }]}>
+                  🏛️ Tally (.xml)
+                </Text>
               )}
             </TouchableOpacity>
           </View>

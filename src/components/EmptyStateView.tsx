@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image, ImageSourcePropType } from 'react-native';
 import { theme } from '../utils/theme';
 import { useApp } from '../context/AppContext';
 import { Coin3D } from './Coin3D';
@@ -13,6 +13,7 @@ import { PiggyBankIllustration } from './svg/LedgerIcons';
 
 interface EmptyStateViewProps {
   icon?: string;
+  imageSource?: ImageSourcePropType;
   showCoin?: boolean;
   showBankAnimation?: boolean;
   showPiggyBank?: boolean;
@@ -24,6 +25,7 @@ interface EmptyStateViewProps {
 
 export const EmptyStateView: React.FC<EmptyStateViewProps> = ({
   icon = '📋',
+  imageSource,
   showCoin = false,
   showBankAnimation = false,
   showPiggyBank = false,
@@ -37,7 +39,9 @@ export const EmptyStateView: React.FC<EmptyStateViewProps> = ({
 
   return (
     <View style={styles.container}>
-      {showBankAnimation ? (
+      {imageSource ? (
+        <Image source={imageSource} style={styles.illustrationImage} resizeMode="contain" />
+      ) : showBankAnimation ? (
         <BankCapitalAnimation size={120} style={styles.coinIcon} />
       ) : showPiggyBank ? (
         <PiggyBankIllustration size={108} isDark={isDarkMode} style={styles.coinIcon} />
@@ -75,6 +79,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   coinIcon: {
+    marginBottom: 14,
+  },
+  illustrationImage: {
+    width: 120,
+    height: 120,
     marginBottom: 14,
   },
   title: {

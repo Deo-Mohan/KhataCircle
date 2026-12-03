@@ -70,7 +70,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { groupId } = route.params;
-  const { app, profile, colors } = useApp();
+  const { app, profile, colors, isDarkMode } = useApp();
 
   const [group, setGroup] = useState<Group | null>(null);
   const [cycle, setCycle] = useState<ExpenseCycle | null>(null);
@@ -374,7 +374,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
             {/* SVG Donut Centerpiece */}
             <View style={styles.donutSvgContainer}>
               <Svg width={160} height={160} viewBox="0 0 160 160">
-                <G rotation="-90" origin="80, 80">
+                <G transform="rotate(-90 80 80)">
                   {/* Background Track */}
                   <SvgCircle
                     cx="80"
@@ -488,19 +488,24 @@ export const CircleAnalyticsScreen: React.FC = () => {
               const catKey = (c.category || 'other').toLowerCase();
               const meta = CATEGORY_MAP[catKey] || { label: c.category, icon: '🏷️', color: CHART_PALETTE[idx % CHART_PALETTE.length] };
               return (
-                <View key={`cat_${c.category}_${idx}`} style={styles.catBarItem}>
+                <View
+                  key={`cat_${c.category}_${idx}`}
+                  style={[styles.catBarItem, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+                >
                   <View style={styles.catBarHeader}>
                     <View style={styles.catNameRow}>
                       <Text style={styles.catIcon}>{meta.icon}</Text>
-                      <Text style={styles.catLabel}>{meta.label}</Text>
+                      <Text style={[styles.catLabel, { color: colors.inkPrimary }]}>{meta.label}</Text>
                     </View>
                     <View style={styles.catValueRow}>
-                      <Text style={styles.catAmountText}>{formatCurrency(c.amount)}</Text>
-                      <Text style={styles.catPctText}>{c.percentage}%</Text>
+                      <Text style={[styles.catAmountText, { color: colors.inkPrimary }]}>
+                        {formatCurrency(c.amount)}
+                      </Text>
+                      <Text style={[styles.catPctText, { color: colors.inkSecondary }]}>{c.percentage}%</Text>
                     </View>
                   </View>
                   {/* Visual Bar Meter */}
-                  <View style={styles.catBarTrack}>
+                  <View style={[styles.catBarTrack, { backgroundColor: colors.surface1 }]}>
                     <View
                       style={[
                         styles.catBarFill,
@@ -519,18 +524,18 @@ export const CircleAnalyticsScreen: React.FC = () => {
       )}
 
       {/* 3. VISUAL DEBT STANDING: Member Share vs Total Paid */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Net Standing (Paid vs Fair Share)</Text>
-          <View style={styles.chartTag}>
-            <Text style={styles.chartTagText}>Hisaab Barabar</Text>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Net Standing (Paid vs Fair Share)</Text>
+          <View style={[styles.chartTag, { backgroundColor: colors.brandTint }]}>
+            <Text style={[styles.chartTagText, { color: colors.brandPrimary }]}>Hisaab Barabar</Text>
           </View>
         </View>
 
         {analytics?.memberSharesVsPaid.map((s, idx) => {
           const isRecv = s.status === 'receive';
           const isPay = s.status === 'pay';
-          const color = isRecv ? '#10B981' : isPay ? '#EF4444' : '#64748B';
+          const color = isRecv ? colors.assetPrimary : isPay ? colors.liabilityPrimary : colors.inkTertiary;
           const statusText = isRecv
             ? `Gets ${formatCurrency(s.netStanding)}`
             : isPay
@@ -539,15 +544,23 @@ export const CircleAnalyticsScreen: React.FC = () => {
           const arrowIcon = isRecv ? '↗' : isPay ? '↘' : '✓';
 
           return (
-            <View key={s.profileId ? `standing_${s.profileId}` : `standing_idx_${idx}`} style={styles.standingCard}>
+            <View
+              key={s.profileId ? `standing_${s.profileId}` : `standing_idx_${idx}`}
+              style={[styles.standingCard, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+            >
               <View style={styles.standingHeaderRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.memberName}>{s.displayName}</Text>
-                  <Text style={styles.shareSub}>
-                    Paid: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{formatCurrency(s.totalPaid)}</Text> • Fair Share: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{formatCurrency(s.actualShare)}</Text>
+                  <Text style={[styles.memberName, { color: colors.inkPrimary }]}>{s.displayName}</Text>
+                  <Text style={[styles.shareSub, { color: colors.inkSecondary }]}>
+                    Paid: <Text style={{ fontWeight: '700', color: colors.inkPrimary }}>{formatCurrency(s.totalPaid)}</Text> • Fair Share: <Text style={{ fontWeight: '700', color: colors.inkPrimary }}>{formatCurrency(s.actualShare)}</Text>
                   </Text>
                 </View>
-                <View style={[styles.standingChip, { backgroundColor: isRecv ? '#D1FAE5' : isPay ? '#FEE2E2' : '#F1F5F9' }]}>
+                <View
+                  style={[
+                    styles.standingChip,
+                    { backgroundColor: isRecv ? colors.assetBg : isPay ? colors.liabilityBg : colors.surface1 },
+                  ]}
+                >
                   <Text style={[styles.standingChipText, { color }]}>
                     {arrowIcon} {statusText}
                   </Text>
@@ -555,7 +568,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
               </View>
 
               {/* Progress comparison */}
-              <View style={styles.standingMeterTrack}>
+              <View style={[styles.standingMeterTrack, { backgroundColor: colors.surface1 }]}>
                 <View
                   style={[
                     styles.standingMeterFill,
@@ -576,48 +589,58 @@ export const CircleAnalyticsScreen: React.FC = () => {
 
       {/* Optimized Settlement Instructions */}
       {analytics && analytics.settlementOverview.instructions.length > 0 && (
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Optimized Settlement Plan</Text>
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Optimized Settlement Plan</Text>
           {analytics.settlementOverview.instructions.map((ins, idx) => (
-            <View key={`ins_${ins.fromProfileId}_${ins.toProfileId}_${idx}`} style={styles.settleRow}>
-              <Text style={styles.settleText}>
-                <Text style={{ fontWeight: '700', color: '#0F172A' }}>
+            <View
+              key={`ins_${ins.fromProfileId}_${ins.toProfileId}_${idx}`}
+              style={[styles.settleRow, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+            >
+              <Text style={[styles.settleText, { color: colors.inkSecondary }]}>
+                <Text style={{ fontWeight: '700', color: colors.inkPrimary }}>
                   {ins.fromDisplayName || ins.fromProfileId}
                 </Text>{' '}
                 pays{' '}
-                <Text style={{ fontWeight: '700', color: '#0F172A' }}>
+                <Text style={{ fontWeight: '700', color: colors.inkPrimary }}>
                   {ins.toDisplayName || ins.toProfileId}
                 </Text>
               </Text>
-              <Text style={styles.settleAmount}>{formatCurrency(ins.amountRupees)}</Text>
+              <Text style={[styles.settleAmount, { color: colors.brandPrimary }]}>
+                {formatCurrency(ins.amountRupees)}
+              </Text>
             </View>
           ))}
         </View>
       )}
 
       {/* Export & Sharing Suite */}
-      <View style={styles.exportCard}>
-        <Text style={styles.exportTitle}>Cycle Statement, Sharing &amp; Accounting Export</Text>
-        <Text style={styles.exportSub}>
+      <View style={[styles.exportCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.exportTitle, { color: colors.inkPrimary }]}>
+          Cycle Statement, Sharing &amp; Accounting Export
+        </Text>
+        <Text style={[styles.exportSub, { color: colors.inkSecondary }]}>
           Share filtered statements (All, Month, Custom Date) via WhatsApp / Telegram or export for Excel and Tally.
         </Text>
 
         <View style={styles.exportBtnCol}>
           <TouchableOpacity
-            style={styles.shareStatementBtn}
+            style={[
+              styles.shareStatementBtn,
+              { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary },
+            ]}
             onPress={() => setShowShareModal(true)}
             activeOpacity={0.85}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <ShareNetworkIcon size={18} color="#15803D" />
-              <Text style={styles.shareStatementBtnText}>Share</Text>
+              <ShareNetworkIcon size={18} color={colors.assetPrimary} />
+              <Text style={[styles.shareStatementBtnText, { color: colors.assetPrimary }]}>Share</Text>
               <WhatsAppLogoIcon size={19} />
               <TelegramLogoIcon size={19} />
             </View>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.pdfBtn}
+            style={[styles.pdfBtn, { backgroundColor: colors.brandPrimary }]}
             onPress={handleGeneratePdf}
             disabled={isGeneratingPdf}
             activeOpacity={0.85}
@@ -631,28 +654,39 @@ export const CircleAnalyticsScreen: React.FC = () => {
 
           <View style={styles.exportTwoColRow}>
             <TouchableOpacity
-              style={styles.excelBtn}
+              style={[
+                styles.excelBtn,
+                { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary },
+              ]}
               onPress={handleExportExcel}
               disabled={isExportingExcel}
               activeOpacity={0.85}
             >
               {isExportingExcel ? (
-                <ActivityIndicator size="small" color="#059669" />
+                <ActivityIndicator size="small" color={colors.assetPrimary} />
               ) : (
-                <Text style={styles.excelBtnText}>📊 Excel (.csv)</Text>
+                <Text style={[styles.excelBtnText, { color: colors.assetPrimary }]}>📊 Excel (.csv)</Text>
               )}
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.tallyBtn}
+              style={[
+                styles.tallyBtn,
+                {
+                  backgroundColor: isDarkMode ? '#2B2111' : '#FFFBEB',
+                  borderColor: isDarkMode ? '#D97706' : '#FDE68A',
+                },
+              ]}
               onPress={handleExportTally}
               disabled={isExportingTally}
               activeOpacity={0.85}
             >
               {isExportingTally ? (
-                <ActivityIndicator size="small" color="#D97706" />
+                <ActivityIndicator size="small" color={isDarkMode ? '#FBBF24' : '#D97706'} />
               ) : (
-                <Text style={styles.tallyBtnText}>🏛️ Tally (.xml)</Text>
+                <Text style={[styles.tallyBtnText, { color: isDarkMode ? '#FBBF24' : '#B45309' }]}>
+                  🏛️ Tally (.xml)
+                </Text>
               )}
             </TouchableOpacity>
           </View>

@@ -102,52 +102,52 @@ export const BackupRecoveryScreen: React.FC = () => {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={[styles.container, { backgroundColor: colors.canvas }]} contentContainerStyle={styles.content}>
       {/* Header Profile Identity */}
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <DecorativeCorner variant="brand" size={130} position="top-right" />
-        <Text style={styles.heroSub}>KHATACIRCLE IDENTITY</Text>
-        <Text style={styles.heroTitle}>{profile?.displayName || 'User'}</Text>
-        <Text style={styles.heroId}>ID: {profile?.shortId || 'KC-LOCAL'}</Text>
+        <Text style={[styles.heroSub, { color: colors.inkTertiary }]}>KHATACIRCLE IDENTITY</Text>
+        <Text style={[styles.heroTitle, { color: colors.inkPrimary }]}>{profile?.displayName || 'User'}</Text>
+        <Text style={[styles.heroId, { color: colors.inkSecondary }]}>ID: {profile?.shortId || 'KC-LOCAL'}</Text>
         <View style={styles.heroStatusRow}>
-          <Text style={styles.heroStatusText}>
+          <Text style={[styles.heroStatusText, { color: isGoogleConnected ? colors.assetPrimary : colors.inkSecondary }]}>
             {isGoogleConnected ? '● Cloud Recovery Active' : '○ Local-Only (On-Device Storage)'}
           </Text>
         </View>
       </View>
 
       {/* 1. Google Account Connection Section */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <GoogleLogoIcon size={22} />
-          <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Google Account Recovery</Text>
+          <Text style={[styles.sectionTitle, { marginBottom: 0, color: colors.inkPrimary }]}>Google Account Recovery</Text>
         </View>
-        <Text style={styles.sectionDesc}>
+        <Text style={[styles.sectionDesc, { color: colors.inkSecondary }]}>
           Connect your Google account to enable cross-device restoration and safe cloud recovery if you lose your phone. Your local data remains active even without Google.
         </Text>
 
         {isGoogleConnected ? (
-          <View style={styles.connectedBox}>
+          <View style={[styles.connectedBox, { backgroundColor: colors.assetBg, borderColor: colors.borderSubtle }]}>
             <View>
-              <Text style={styles.connectedLabel}>Connected Account</Text>
-              <Text style={styles.connectedEmail}>{profile?.googleEmail || 'Google Account Linked'}</Text>
+              <Text style={[styles.connectedLabel, { color: colors.assetPrimary }]}>Connected Account</Text>
+              <Text style={[styles.connectedEmail, { color: colors.inkPrimary }]}>{profile?.googleEmail || 'Google Account Linked'}</Text>
             </View>
-            <View style={styles.connectedBadge}>
+            <View style={[styles.connectedBadge, { backgroundColor: colors.assetPrimary }]}>
               <Text style={styles.connectedBadgeText}>✓ Active</Text>
             </View>
           </View>
         ) : (
           <TouchableOpacity
-            style={styles.connectBtn}
+            style={[styles.connectBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
             onPress={() => navigation.navigate('GoogleLogin')}
           >
-            <Text style={styles.connectBtnText}>Connect Google Account</Text>
+            <Text style={[styles.connectBtnText, { color: colors.inkPrimary }]}>Connect Google Account</Text>
           </TouchableOpacity>
         )}
 
         <View style={styles.actionRow}>
           <TouchableOpacity
-            style={[styles.btn, styles.backupBtn]}
+            style={[styles.btn, styles.backupBtn, { backgroundColor: colors.brandPrimary }]}
             onPress={handleBackupNow}
             disabled={isBackingUp}
           >
@@ -159,26 +159,26 @@ export const BackupRecoveryScreen: React.FC = () => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.btn, styles.restoreNavBtn]}
+            style={[styles.btn, styles.restoreNavBtn, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}
             onPress={() => navigation.navigate('RestoreBackup')}
           >
-            <Text style={styles.restoreNavBtnText}>Restore Data</Text>
+            <Text style={[styles.restoreNavBtnText, { color: colors.brandPrimary }]}>Restore Data</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {/* 2. Cloud Data Retention Policy (12 Months) */}
-      <View style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>Cloud Data Retention Policy</Text>
-        <View style={styles.retentionBadge}>
-          <Text style={styles.retentionBadgeText}>12-Month Cloud Expense Retention</Text>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Cloud Data Retention Policy</Text>
+        <View style={[styles.retentionBadge, { backgroundColor: colors.brandTint }]}>
+          <Text style={[styles.retentionBadgeText, { color: colors.brandPrimary }]}>12-Month Cloud Expense Retention</Text>
         </View>
-        <Text style={styles.retentionDesc}>
+        <Text style={[styles.retentionDesc, { color: colors.inkSecondary }]}>
           Expense and transaction records synchronized to the cloud are retained for up to 12 months (365 days).
         </Text>
-        <View style={styles.retentionInfoBox}>
-          <Text style={styles.retentionInfoTitle}>Important Protection Guarantee:</Text>
-          <Text style={styles.retentionInfoText}>
+        <View style={[styles.retentionInfoBox, { backgroundColor: colors.assetBg, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.retentionInfoTitle, { color: colors.assetPrimary }]}>Important Protection Guarantee:</Text>
+          <Text style={[styles.retentionInfoText, { color: colors.inkPrimary }]}>
             Your local device records and complete historical ledger are stored permanently on your phone's SQLite database and will NOT be deleted when cloud retention expires.
           </Text>
         </View>
@@ -193,21 +193,21 @@ export const BackupRecoveryScreen: React.FC = () => {
       </View>
 
       {/* 3. Local Data Export & Migration */}
-      <View style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>Offline Backup & Export</Text>
-        <Text style={styles.sectionDesc}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Offline Backup & Export</Text>
+        <Text style={[styles.sectionDesc, { color: colors.inkSecondary }]}>
           Export a complete, structured JSON backup of your KhataCircle ledgers and Circles for offline safekeeping or transferring between devices.
         </Text>
 
         <TouchableOpacity
-          style={styles.exportBtn}
+          style={[styles.exportBtn, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary }]}
           onPress={handleExportJson}
           disabled={isExporting}
         >
           {isExporting ? (
-            <ActivityIndicator color="#4F46E5" />
+            <ActivityIndicator color={colors.brandPrimary} />
           ) : (
-            <Text style={styles.exportBtnText}>📤 Export Structured Backup (JSON)</Text>
+            <Text style={[styles.exportBtnText, { color: colors.brandPrimary }]}>📤 Export Structured Backup (JSON)</Text>
           )}
         </TouchableOpacity>
       </View>

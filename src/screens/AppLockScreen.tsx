@@ -3,7 +3,7 @@
  * Screen 41 specification: 4-digit PIN keypad verification, setup, and unlock.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -34,7 +34,38 @@ export const AppLockScreen: React.FC = () => {
   const [firstPin, setFirstPin] = useState(''); // for setup confirmation
   const [isConfirming, setIsConfirming] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const biometricInFlightRef = useRef(false);
+
+  const isLockedOut = mode === 'unlock' && lockoutSeconds > 0;
+
+  useEffect(() => {
+    if (mode !== 'unlock' || !app) return;
+    let active = true;
+    void app.appLock.getLockoutStatus().then((status) => {
+      if (active && status.isLockedOut) {
+        setLockoutSeconds(status.remainingSeconds);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode, app]);
+
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setLockoutSeconds((prev) => {
+        if (prev <= 1) {
+          setErrorMsg('');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutSeconds]);
 
   const navigateAfterUnlock = useCallback(async () => {
     if (!app) return;
@@ -48,7 +79,8 @@ export const AppLockScreen: React.FC = () => {
   }, [app, navigation]);
 
   const handleBiometricUnlock = useCallback(async () => {
-    if (Platform.OS === 'web' || !app) return;
+    if (Platform.OS === 'web' || !app || biometricInFlightRef.current) return;
+    biometricInFlightRef.current = true;
     try {
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: 'Unlock KhataCircle',
@@ -56,10 +88,13 @@ export const AppLockScreen: React.FC = () => {
         cancelLabel: 'Cancel',
       });
       if (result.success) {
+        await app.appLock.unlockWithBiometrics();
         await navigateAfterUnlock();
       }
     } catch (err) {
       console.warn('Biometric authentication failed:', err);
+    } finally {
+      biometricInFlightRef.current = false;
     }
   }, [app, navigateAfterUnlock]);
 
@@ -90,7 +125,7 @@ export const AppLockScreen: React.FC = () => {
   }, [mode, app, handleBiometricUnlock]);
 
   const handleDigit = async (digit: string) => {
-    if (pin.length >= 4) return;
+    if (pin.length >= 4 || isLockedOut) return;
     triggerLightHaptic(hapticsEnabled);
     setErrorMsg('');
     const nextPin = pin + digit;
@@ -106,11 +141,13 @@ export const AppLockScreen: React.FC = () => {
         } else {
           triggerErrorHaptic(hapticsEnabled);
           const lockout = await app.appLock.getLockoutStatus();
-          const msg = lockout.isLockedOut
-            ? `Too many failed attempts. Try again in ${lockout.remainingSeconds}s.`
-            : 'Incorrect PIN. Please try again.';
-          setErrorMsg(msg);
-          Alert.alert(lockout.isLockedOut ? 'Temporarily Locked' : 'Incorrect PIN', msg);
+          if (lockout.isLockedOut) {
+            setLockoutSeconds(lockout.remainingSeconds);
+          } else {
+            const msg = 'Incorrect PIN. Please try again.';
+            setErrorMsg(msg);
+            Alert.alert('Incorrect PIN', msg);
+          }
           setPin('');
         }
       } else if (mode === 'setup' || mode === 'change') {
@@ -139,6 +176,7 @@ export const AppLockScreen: React.FC = () => {
   };
 
   const handleBackspace = () => {
+    if (isLockedOut) return;
     setErrorMsg('');
     if (pin.length > 0) {
       setPin(pin.slice(0, -1));
@@ -184,13 +222,19 @@ export const AppLockScreen: React.FC = () => {
                 styles.dot,
                 { borderColor: colors.borderSubtle },
                 pin.length > idx && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
-                errorMsg ? styles.dotError : undefined,
+                errorMsg || isLockedOut ? styles.dotError : undefined,
               ]}
             />
           ))}
         </View>
 
-        {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+        {isLockedOut ? (
+          <Text style={styles.errorText}>
+            Too many failed attempts. Try again in {lockoutSeconds}s.
+          </Text>
+        ) : errorMsg ? (
+          <Text style={styles.errorText}>{errorMsg}</Text>
+        ) : null}
 
         {mode === 'unlock' && biometricAvailable && (
           <TouchableOpacity
@@ -218,7 +262,7 @@ export const AppLockScreen: React.FC = () => {
       </View>
 
       {/* Number Pad Grid */}
-      <View style={styles.padContainer}>
+      <View style={[styles.padContainer, isLockedOut && { opacity: 0.4 }]}>
         {digits.map((row, rIdx) => (
           <View key={rIdx} style={styles.padRow}>
             {row.map((btn, bIdx) => (
@@ -229,7 +273,7 @@ export const AppLockScreen: React.FC = () => {
                   { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
                   !btn && styles.padBtnEmpty,
                 ]}
-                disabled={!btn}
+                disabled={!btn || isLockedOut}
                 onPress={() => (btn === '⌫' ? handleBackspace() : handleDigit(btn))}
                 activeOpacity={0.6}
               >

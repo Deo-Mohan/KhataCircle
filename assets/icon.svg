@@ -77,15 +77,13 @@
     <!-- Rupee Symbol (₹) -->
     <g fill="none" stroke="#92400E" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0, 0.7)">
       <line x1="41" y1="39.5" x2="59" y2="39.5" />
-      <line x1="41" y1="45" x2="59" y2="45" />
-      <path d="M 46 39.5 L 46 50.5 C 49 50.5 54 50.5 54 45.5 C 54 41.5 49 41.5 46 41.5" />
-      <line x1="46.5" y1="50.5" x2="55.5" y2="62" />
+      <line x1="41" y1="45" x2="58" y2="45" />
+      <path d="M 47 39.5 C 52.5 39.5 54.5 42.2 54.5 45 C 54.5 48.5 50.5 51 43 51 L 55 62" />
     </g>
     <g fill="none" stroke="#78350F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
       <line x1="41" y1="39.5" x2="59" y2="39.5" />
-      <line x1="41" y1="45" x2="59" y2="45" />
-      <path d="M 46 39.5 L 46 50.5 C 49 50.5 54 50.5 54 45.5 C 54 41.5 49 41.5 46 41.5" />
-      <line x1="46.5" y1="50.5" x2="55.5" y2="62" />
+      <line x1="41" y1="45" x2="58" y2="45" />
+      <path d="M 47 39.5 C 52.5 39.5 54.5 42.2 54.5 45 C 54.5 48.5 50.5 51 43 51 L 55 62" />
     </g>
   </g>
 </svg>

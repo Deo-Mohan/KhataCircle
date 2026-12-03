@@ -59,7 +59,12 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         window.localStorage.setItem('khatacircle_theme', mode);
       } catch {}
     }
-  }, []);
+    if (app) {
+      void app.secureStorage.set('kc_pref_theme_mode', mode).catch((err) => {
+        console.warn('Failed to persist theme mode:', err);
+      });
+    }
+  }, [app]);
 
   const toggleTheme = useCallback(() => {
     setThemeMode(themeMode === 'dark' ? 'light' : 'dark');
@@ -141,12 +146,16 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         setApp(appInstance);
         setIsOnline(appInstance.connectivity.isOnline());
 
-        const [initialProfile, savedPrivacy, savedHaptics] = await Promise.all([
+        const [initialProfile, savedPrivacy, savedHaptics, savedTheme] = await Promise.all([
           appInstance.profileRepo.getProfile(),
           appInstance.secureStorage.get('kc_pref_privacy_hide_balances'),
           appInstance.secureStorage.get('kc_pref_haptic_feedback'),
+          appInstance.secureStorage.get('kc_pref_theme_mode'),
         ]);
         if (isMounted) {
+          if (savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'walnut') {
+            setThemeModeState(savedTheme);
+          }
           if (savedPrivacy !== null) {
             setPrivacyModeState(savedPrivacy === 'true');
           }

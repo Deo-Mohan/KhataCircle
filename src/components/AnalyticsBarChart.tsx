@@ -5,7 +5,7 @@
  */
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, LayoutChangeEvent } from 'react-native';
+import { View, Text, StyleSheet, LayoutChangeEvent, Platform } from 'react-native';
 import Svg, { Rect, Line, Text as SvgText, G } from 'react-native-svg';
 import { formatCurrency } from '../utils/money';
 import { useApp } from '../context/AppContext';
@@ -106,22 +106,33 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
   const selectedPoint = selectedIndex !== null && data[selectedIndex] ? data[selectedIndex] : null;
 
   return (
-    <View style={styles.wrapper} onLayout={onLayout}>
+    <View
+      style={[
+        styles.wrapper,
+        { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 },
+      ]}
+      onLayout={onLayout}
+    >
       {/* Legend & Tooltip Header */}
       <View style={styles.topRow}>
         <View style={styles.legendRow}>
           {series.map((s) => (
             <View key={s.key} style={styles.legendItem}>
               <View style={[styles.legendDot, { backgroundColor: s.color }]} />
-              <Text style={styles.legendText}>{s.label}</Text>
+              <Text style={[styles.legendText, { color: colors.inkSecondary }]}>{s.label}</Text>
             </View>
           ))}
-          {yAxisLabel ? <Text style={styles.unitText}>({yAxisLabel})</Text> : null}
+          {yAxisLabel ? <Text style={[styles.unitText, { color: colors.inkTertiary }]}>({yAxisLabel})</Text> : null}
         </View>
 
         {selectedPoint ? (
-          <View style={styles.tooltipPill}>
-            <Text style={styles.tooltipMonth}>{selectedPoint.monthLabel}:</Text>
+          <View
+            style={[
+              styles.tooltipPill,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={[styles.tooltipMonth, { color: colors.inkPrimary }]}>{selectedPoint.monthLabel}:</Text>
             {series.map((s) => (
               <Text key={s.key} style={[styles.tooltipVal, { color: s.color }]}>
                 {formatCurrency(selectedPoint.values[s.key] || 0)}
@@ -143,7 +154,7 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
                 y1={yPos}
                 x2={marginLeft + chartWidth}
                 y2={yPos}
-                stroke="#E2E8F0"
+                stroke={colors.borderSubtle}
                 strokeWidth={1}
                 strokeDasharray={idx === 0 ? undefined : '3, 3'}
               />
@@ -152,7 +163,7 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
                 y={yPos + 4}
                 fontSize={9.5}
                 fontWeight="600"
-                fill="#94A3B8"
+                fill={colors.inkTertiary}
                 textAnchor="end"
               >
                 {formatShortAmount(tickVal)}
@@ -168,10 +179,15 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
 
           if (mode === 'stacked') {
             let currentStackedY = marginTop + chartHeight;
+            const pressProps =
+              Platform.OS === 'web'
+                ? ({ onClick: () => setSelectedIndex(isSelected ? null : i) } as Record<string, unknown>)
+                : { onPress: () => setSelectedIndex(isSelected ? null : i) };
+
             return (
               <G
                 key={`stacked_${i}`}
-                onPress={() => setSelectedIndex(isSelected ? null : i)}
+                {...pressProps}
               >
                 {isSelected && (
                   <Rect
@@ -208,7 +224,7 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
                   y={marginTop + chartHeight + 18}
                   fontSize={10.5}
                   fontWeight={isSelected ? '800' : '600'}
-                  fill={isSelected ? '#1E293B' : '#64748B'}
+                  fill={isSelected ? colors.inkPrimary : colors.inkSecondary}
                   textAnchor="middle"
                 >
                   {dp.monthLabel}
@@ -220,10 +236,15 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
             const numSeries = series.length;
             const singleBarWidth = Math.max(activeSlotWidth / numSeries, 4);
 
+            const pressProps =
+              Platform.OS === 'web'
+                ? ({ onClick: () => setSelectedIndex(isSelected ? null : i) } as Record<string, unknown>)
+                : { onPress: () => setSelectedIndex(isSelected ? null : i) };
+
             return (
               <G
                 key={`grouped_${i}`}
-                onPress={() => setSelectedIndex(isSelected ? null : i)}
+                {...pressProps}
               >
                 {isSelected && (
                   <Rect
@@ -259,7 +280,7 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
                   y={marginTop + chartHeight + 18}
                   fontSize={10.5}
                   fontWeight={isSelected ? '800' : '600'}
-                  fill={isSelected ? '#1E293B' : '#64748B'}
+                  fill={isSelected ? colors.inkPrimary : colors.inkSecondary}
                   textAnchor="middle"
                 >
                   {dp.monthLabel}
@@ -270,7 +291,9 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
         })}
       </Svg>
 
-      <Text style={styles.axisFootnote}>{xAxisLabel} • Tap any month for detailed figures</Text>
+      <Text style={[styles.axisFootnote, { color: colors.inkTertiary }]}>
+        {xAxisLabel} • Tap any month for detailed figures
+      </Text>
     </View>
   );
 };

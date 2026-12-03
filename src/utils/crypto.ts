@@ -132,25 +132,104 @@ function sha256PureJs(bytes: Uint8Array): string {
     .join('');
 }
 
-/**
- * Hash a numeric PIN with a secure salt using SHA-256
- * The plain PIN is NEVER stored in cleartext.
- */
-export async function hashPin(pin: string, salt: string): Promise<string> {
-  const data = stringToUtf8Bytes(`${salt}:${pin}:khatacircle_secure_salt`);
+const PBKDF2_ITERATIONS = 100_000;
+const PURE_JS_ITERATIONS = 10_000;
 
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function legacyHashPin(pin: string, salt: string): Promise<string> {
+  const data = stringToUtf8Bytes(`${salt}:${pin}:khatacircle_secure_salt`);
   if (typeof globalThis !== 'undefined' && globalThis.crypto && globalThis.crypto.subtle) {
     try {
       const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', data as BufferSource);
-      return Array.from(new Uint8Array(hashBuffer))
-        .map(b => b.toString(16).padStart(2, '0'))
-        .join('');
+      return bytesToHex(new Uint8Array(hashBuffer));
+    } catch {
+      // Fallback below
+    }
+  }
+  return sha256PureJs(data);
+}
+
+function iteratedSha256PureJs(pin: string, salt: string, iterations: number): string {
+  let current = `${salt}:${pin}:khatacircle_secure_salt`;
+  let digest = '';
+  for (let i = 0; i < iterations; i++) {
+    digest = sha256PureJs(stringToUtf8Bytes(current));
+    current = `${salt}:${digest}:${i}`;
+  }
+  return `iter$${iterations}$${digest}`;
+}
+
+/**
+ * Hash a numeric PIN with a secure salt using PBKDF2-SHA256 (100,000 iterations)
+ * when Web Crypto is available, or iterated SHA-256 (10,000 rounds) in pure JS.
+ * The plain PIN is NEVER stored in cleartext.
+ */
+export async function hashPin(pin: string, salt: string): Promise<string> {
+  if (
+    typeof globalThis !== 'undefined' &&
+    globalThis.crypto &&
+    globalThis.crypto.subtle &&
+    typeof globalThis.crypto.subtle.importKey === 'function' &&
+    typeof globalThis.crypto.subtle.deriveBits === 'function'
+  ) {
+    try {
+      const keyMaterial = await globalThis.crypto.subtle.importKey(
+        'raw',
+        stringToUtf8Bytes(`${pin}:khatacircle_secure_salt`) as BufferSource,
+        'PBKDF2',
+        false,
+        ['deriveBits']
+      );
+      const derivedBits = await globalThis.crypto.subtle.deriveBits(
+        {
+          name: 'PBKDF2',
+          salt: stringToUtf8Bytes(salt) as BufferSource,
+          iterations: PBKDF2_ITERATIONS,
+          hash: 'SHA-256',
+        },
+        keyMaterial,
+        256
+      );
+      return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(new Uint8Array(derivedBits))}`;
     } catch {
       // Fallback below
     }
   }
 
-  return sha256PureJs(data);
+  return iteratedSha256PureJs(pin, salt, PURE_JS_ITERATIONS);
+}
+
+/**
+ * Verify a PIN against a stored hash (supports PBKDF2, iterated SHA-256, and legacy single-pass hashes).
+ * Returns whether it matched and whether the stored hash should be upgraded to the latest KDF format.
+ */
+export async function verifyPinHash(
+  pin: string,
+  salt: string,
+  storedHash: string
+): Promise<{ valid: boolean; needsUpgrade: boolean }> {
+  if (storedHash.startsWith('pbkdf2$')) {
+    const calculated = await hashPin(pin, salt);
+    return { valid: timingSafeEqual(storedHash, calculated), needsUpgrade: false };
+  }
+  if (storedHash.startsWith('iter$')) {
+    const parts = storedHash.split('$');
+    const rounds = Math.max(1000, Math.min(200_000, parseInt(parts[1] || String(PURE_JS_ITERATIONS), 10) || PURE_JS_ITERATIONS));
+    const calculated = iteratedSha256PureJs(pin, salt, rounds);
+    const valid = timingSafeEqual(storedHash, calculated);
+    const canUpgradeToPbkdf2 =
+      typeof globalThis !== 'undefined' &&
+      Boolean(globalThis.crypto?.subtle?.deriveBits);
+    return { valid, needsUpgrade: valid && canUpgradeToPbkdf2 };
+  }
+  const legacyCalculated = await legacyHashPin(pin, salt);
+  const valid = timingSafeEqual(storedHash, legacyCalculated);
+  return { valid, needsUpgrade: valid };
 }
 
 /**
@@ -164,12 +243,12 @@ export function sha256Sync(input: string): string {
  * Constant-time string comparison to prevent timing attacks
  */
 export function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  const maxLen = Math.max(a.length, b.length);
+  let result = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i++) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    result |= ca ^ cb;
   }
   return result === 0;
 }

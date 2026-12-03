@@ -12,7 +12,7 @@ export interface PrivacyAmountProps {
   maskText?: string;
   /** TextStyle applied to the masked placeholder so it matches the unmasked amount. */
   style?: StyleProp<TextStyle>;
-  /** Hold duration in ms required to peek the real amount (default: 2000ms). */
+  /** Hold duration in ms required to peek the real amount (default: 1000ms). */
   holdDurationMs?: number;
   /** How long the peeked amount stays visible before re-masking (default: 5000ms). */
   peekDurationMs?: number;
@@ -33,7 +33,7 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
   children,
   maskText = '₹••••',
   style,
-  holdDurationMs = 2000,
+  holdDurationMs = 1000,
   peekDurationMs = 5000,
   showHint = false,
   hintColor = '#64748B',
@@ -131,7 +131,7 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
         }
       }}
       accessibilityRole="button"
-      accessibilityHint="Press and hold for 2 seconds to reveal amount"
+      accessibilityHint="Press and hold for 1 second to reveal amount"
     >
       {isPeeking ? (
         children
@@ -146,7 +146,7 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
             ? `Visible for ${secondsLeft}s`
             : isHolding
             ? 'Keep holding…'
-            : '👁 Hold 2s to peek'}
+            : '👁 Hold 1s to peek'}
         </Text>
       ) : null}
     </Pressable>

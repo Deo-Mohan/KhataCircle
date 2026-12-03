@@ -30,7 +30,7 @@ type NavProps = NativeStackNavigationProp<RootStackParamList>;
 
 export const RestoreBackupScreen: React.FC = () => {
   const navigation = useNavigation<NavProps>();
-  const { app } = useApp();
+  const { app, colors } = useApp();
 
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -101,22 +101,25 @@ export const RestoreBackupScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+    >
       <View style={styles.header}>
-        <Text style={styles.title}>Cross-Device Data Recovery</Text>
-        <Text style={styles.subTitle}>
+        <Text style={[styles.title, { color: colors.inkPrimary }]}>Cross-Device Data Recovery</Text>
+        <Text style={[styles.subTitle, { color: colors.inkSecondary }]}>
           Restore your KhataCircle ledgers and Circles onto this device using your recovery backup.
         </Text>
       </View>
 
       {!preview ? (
-        <View style={styles.scanBox}>
-          <Text style={styles.scanTitle}>Find Cloud Backup</Text>
-          <Text style={styles.scanDesc}>
+        <View style={[styles.scanBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.scanTitle, { color: colors.inkPrimary }]}>Find Cloud Backup</Text>
+          <Text style={[styles.scanDesc, { color: colors.inkSecondary }]}>
             Scan for backups linked to your KhataCircle recovery identity or Google account.
           </Text>
           <TouchableOpacity
-            style={styles.scanBtn}
+            style={[styles.scanBtn, { backgroundColor: colors.brandPrimary }]}
             onPress={handleScanForBackup}
             disabled={isLoading}
           >
@@ -128,13 +131,15 @@ export const RestoreBackupScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={styles.previewCard}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>BACKUP FOUND</Text>
+        <View style={[styles.previewCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <View style={[styles.badge, { backgroundColor: colors.assetBg }]}>
+            <Text style={[styles.badgeText, { color: colors.assetPrimary }]}>BACKUP FOUND</Text>
           </View>
 
-          <Text style={styles.previewId}>KhataCircle ID: {preview.khataCircleId}</Text>
-          <Text style={styles.previewDate}>
+          <Text style={[styles.previewId, { color: colors.inkPrimary }]}>
+            KhataCircle ID: {preview.khataCircleId}
+          </Text>
+          <Text style={[styles.previewDate, { color: colors.inkSecondary }]}>
             Backup Date:{' '}
             {new Date(preview.backupDate).toLocaleDateString('en-IN', {
               day: '2-digit',
@@ -145,46 +150,57 @@ export const RestoreBackupScreen: React.FC = () => {
             })}
           </Text>
 
-          <View style={styles.statsGrid}>
+          <View style={[styles.statsGrid, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Customers</Text>
-              <Text style={styles.statVal}>{preview.customerCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Customers</Text>
+              <Text style={[styles.statVal, { color: colors.inkPrimary }]}>{preview.customerCount}</Text>
             </View>
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Circles</Text>
-              <Text style={styles.statVal}>{preview.circleCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Circles</Text>
+              <Text style={[styles.statVal, { color: colors.inkPrimary }]}>{preview.circleCount}</Text>
             </View>
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Transactions</Text>
-              <Text style={styles.statVal}>{preview.transactionCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Transactions</Text>
+              <Text style={[styles.statVal, { color: colors.inkPrimary }]}>{preview.transactionCount}</Text>
             </View>
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Expenses</Text>
-              <Text style={styles.statVal}>{preview.expenseCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Expenses</Text>
+              <Text style={[styles.statVal, { color: colors.inkPrimary }]}>{preview.expenseCount}</Text>
             </View>
           </View>
 
-          <View style={styles.localNoticeBox}>
-            <Text style={styles.localNoticeText}>
-              Current records on this device: <strong>{preview.localExistingRecordsCount}</strong>
+          <View style={[styles.localNoticeBox, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+            <Text style={[styles.localNoticeText, { color: colors.inkSecondary }]}>
+              Current records on this device:{' '}
+              <Text style={{ fontWeight: '700', color: colors.inkPrimary }}>
+                {preview.localExistingRecordsCount}
+              </Text>
             </Text>
           </View>
 
           <View style={styles.actionButtons}>
             <TouchableOpacity
-              style={[styles.btn, styles.mergeBtn]}
+              style={[
+                styles.btn,
+                styles.mergeBtn,
+                { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+              ]}
               onPress={() => handleConfirmRestore('merge')}
               disabled={isRestoring}
             >
-              <Text style={styles.mergeBtnText}>Merge Safely</Text>
+              <Text style={[styles.mergeBtnText, { color: colors.brandPrimary }]}>Merge Safely</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.btn, styles.replaceBtn]}
+              style={[
+                styles.btn,
+                styles.replaceBtn,
+                { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary },
+              ]}
               onPress={() => handleConfirmRestore('replace')}
               disabled={isRestoring}
             >
-              <Text style={styles.replaceBtnText}>Restore & Replace</Text>
+              <Text style={[styles.replaceBtnText, { color: colors.liabilityPrimary }]}>Restore &amp; Replace</Text>
             </TouchableOpacity>
           </View>
         </View>

@@ -203,7 +203,7 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <EmptyStateView
-                  icon="👥"
+                  imageSource={require('../../assets/empty-groups.png')}
                   title="No Active Groups"
                   description="Create a Group for flatmates, trips, or shared bills to automatically split expenses."
                   actionLabel="+ Create New Group"

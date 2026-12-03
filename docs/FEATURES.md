@@ -61,7 +61,7 @@ A plain-language guide to every feature in **KhataCircle** across Personal Khata
 
 ## 5. Privacy, Security & Personalization
 
-- **Privacy Mode (`₹••••`) + 2s Hold-to-Peek:** Masks all balances across dashboards, customer rows, and expense lists. Press and hold any `₹••••` amount for **2 seconds** to reveal it with a live `5s → 1s` countdown before it re-masks.
+- **Privacy Mode (`₹••••`) + 1s Hold-to-Peek:** Masks all balances across dashboards, customer rows, and expense lists. Press and hold any `₹••••` amount for **1 second** to reveal it with a live `5s → 1s` countdown before it re-masks.
 - **App PIN Lock & Biometrics:** Protect your ledger with a 4-digit PIN and **Fingerprint / Face ID** unlock (`expo-local-authentication`).
 - **Auto-Lock Timeout:** Automatically re-locks the app when returning from the background after `Immediate`, `After 1 min`, or `After 5 min`.
 - **3 App Themes:** Switch seamlessly between **Light**, **Dark**, and **Walnut & Linen** themes.
