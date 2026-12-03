@@ -1,8 +1,24 @@
 node_modules
-.expo
+.expo/
 .env
 .env.local
 .env.*.local
+
+# Backend, database, business-logic services, tests & build config (frontend-only repo)
+app.json
+eas.json
+supabase/
+src/services/
+src/repositories/
+src/database/
+src/core/
+tests/
+*.jks
+*.keystore
+*.p8
+*.p12
+google-services.json
+GoogleService-Info.plist
 
 # Backend, database, business-logic services, tests & build config (frontend-only repo)
 app.json

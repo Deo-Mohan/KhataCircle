@@ -18,7 +18,7 @@
     "@react-navigation/native": "^7.5.1",
     "@react-navigation/native-stack": "^7.21.0",
     "@supabase/supabase-js": "^2.45.4",
-    "expo": "^58.0.23",
+    "expo": "~58.1.1",
     "expo-build-properties": "~58.0.12",
     "expo-document-picker": "^58.0.5",
     "expo-font": "^58.0.12",
@@ -29,22 +29,28 @@
     "expo-secure-store": "~58.0.3",
     "expo-sharing": "^58.0.24",
     "expo-sqlite": "~58.0.18",
-    "expo-status-bar": "^58.0.4",
+    "expo-status-bar": "~58.0.5",
     "lottie-web": "^5.13.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-native": "^0.88.1",
     "react-native-qrcode-svg": "^6.3.56",
     "react-native-safe-area-context": "^5.11.1",
     "react-native-screens": "^4.30.1",
-    "react-native-svg": "^15.16.1",
+    "react-native-svg": "15.16.0",
     "react-native-web": "^0.21.4"
   },
   "devDependencies": {
     "@types/node": "^20.14.9",
     "@types/react": "^19.3.0",
-    "@types/react-native": "^0.72.8",
     "typescript": "^5.4.5",
     "vitest": "^1.6.0"
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "typescript"
+      ]
+    }
   }
 }
