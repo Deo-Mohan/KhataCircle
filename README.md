@@ -62,6 +62,7 @@ KhataCircle is an offline-first personal ledger and shared expense tracker for i
 
 ---
 
-## License
+## Author & License
 
-Private & Proprietary — All rights reserved by **Deo Mohan**.
+- **Author:** Krishna Mohan
+- **License:** Private & Proprietary — All rights reserved by **Krishna Mohan**.
