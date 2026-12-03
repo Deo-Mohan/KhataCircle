@@ -20,8 +20,12 @@
 KhataCircle is an offline-first personal ledger and shared expense tracker for individuals, friends, and shopkeepers. Record daily credit/debit entries, split group bills six ways, settle dues via five smart engines, and share UPI QR or WhatsApp reminders. Protected by PIN, biometrics, Privacy Mode, and optional encrypted cloud backup sync anytime.
 
 <p align="center">
+  <a href="./docs/FEATURES.md">
+    <img src="./docs/images/features-button.svg" alt="Explore Full Feature Guide" width="320" />
+  </a>
+  &nbsp;&nbsp;
   <a href="./docs/PRODUCT_ARCHITECTURE.md">
-    <img src="./docs/images/docs-button.svg" alt="Read Full Architecture & Docs" width="340" />
+    <img src="./docs/images/docs-button.svg" alt="Read Full Architecture & Docs" width="320" />
   </a>
 </p>
 
@@ -105,9 +109,15 @@ flowchart LR
 
 ## Documentation
 
-<a href="./docs/PRODUCT_ARCHITECTURE.md">
-  <img src="./docs/images/docs-button.svg" alt="Read Full Architecture & Docs" width="340" />
-</a>
+<p>
+  <a href="./docs/FEATURES.md">
+    <img src="./docs/images/features-button.svg" alt="Explore Full Feature Guide" width="320" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="./docs/PRODUCT_ARCHITECTURE.md">
+    <img src="./docs/images/docs-button.svg" alt="Read Full Architecture & Docs" width="320" />
+  </a>
+</p>
 
 ---
 
