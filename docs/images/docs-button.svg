@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="56" viewBox="0 0 360 56" fill="none">
+  <defs>
+    <linearGradient id="btnGrad" x1="0" y1="0" x2="360" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="50%" stop-color="#4338CA" />
+      <stop offset="100%" stop-color="#6366F1" />
+    </linearGradient>
+    <linearGradient id="shimmer" x1="-120" y1="0" x2="0" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+      <animateTransform attributeName="gradientTransform" type="translate" from="-140 0" to="480 0" dur="2.8s" repeatCount="indefinite" />
+    </linearGradient>
+    <clipPath id="btnClip">
+      <rect x="2" y="2" width="352" height="48" rx="14" />
+    </clipPath>
+  </defs>
+
+  <!-- Tactile hard shadow -->
+  <rect x="6" y="6" width="352" height="48" rx="14" fill="#0F172A" />
+
+  <!-- Button body -->
+  <rect x="2" y="2" width="352" height="48" rx="14" fill="url(#btnGrad)" stroke="#0F172A" stroke-width="2" />
+
+  <!-- Animated shimmer sweep -->
+  <g clip-path="url(#btnClip)">
+    <rect x="2" y="2" width="352" height="48" fill="url(#shimmer)" />
+  </g>
+
+  <!-- Pulsing live indicator dot -->
+  <circle cx="28" cy="26" r="5" fill="#34D399">
+    <animate attributeName="r" values="4.5;6.5;4.5" dur="1.8s" repeatCount="indefinite" />
+    <animate attributeName="opacity" values="1;0.6;1" dur="1.8s" repeatCount="indefinite" />
+  </circle>
+
+  <!-- Label -->
+  <text x="46" y="31" fill="#FFFFFF" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="14.5" font-weight="700" letter-spacing="0.2">
+    Read Full Architecture &amp; Docs
+  </text>
+
+  <!-- Animated arrow -->
+  <g>
+    <path d="M316 26H330M330 26L324.5 20.5M330 26L324.5 31.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <animateTransform attributeName="transform" type="translate" values="0 0; 4 0; 0 0" dur="1.6s" repeatCount="indefinite" />
+  </g>
+</svg>
