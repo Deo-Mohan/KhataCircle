@@ -254,7 +254,7 @@ sequenceDiagram
     Engine->>DB: Lock Cycle #4 as ARCHIVED
     Engine->>DB: Initialize Cycle #5 (Nov 2026, Active, ₹0.00 Spent)
     Engine-->>UI: Return Cycle #4 Audit Certificate (PDF / Shareable Card)
-    UI->>Admin: Confetti & Haptic Feedback; Screen resets to Clean Slate (₹0.00)
+    UI->>Admin: Confetti & Haptic Feedback — Screen resets to Clean Slate (₹0.00)
 ```
 
 ---
