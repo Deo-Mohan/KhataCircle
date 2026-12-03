@@ -25,9 +25,9 @@ KhataCircle is an offline-first personal ledger and shared expense tracker for i
 
 ## App Screenshots
 
-| Circle Workspace (Light Mode) | Personal Khata (Dark Mode) |
-| :---: | :---: |
-| <img src="./docs/images/circle-workspace-light.png" alt="Circle Workspace Light Mode" width="300" /> | <img src="./docs/images/personal-khata-dark.png" alt="Personal Khata Dark Mode" width="300" /> |
+| Circle Workspace (Light Mode) | Personal Khata (Dark Mode) | Settings (Walnut & Linen Theme) |
+| :---: | :---: | :---: |
+| <img src="./docs/images/circle-workspace-light.png" alt="Circle Workspace Light Mode" width="230" /> | <img src="./docs/images/personal-khata-dark.png" alt="Personal Khata Dark Mode" width="230" /> | <img src="./docs/images/settings-walnut-theme.png" alt="Settings Walnut & Linen Theme" width="230" /> |
 
 | Customer Analytics | QR & Circle Invite Code | Expense Breakdown |
 | :---: | :---: | :---: |
