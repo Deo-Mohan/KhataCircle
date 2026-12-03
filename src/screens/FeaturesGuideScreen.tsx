@@ -67,6 +67,17 @@ const FEATURES: FeatureItem[] = [
       'Open any customer ledger and tap 🖼️ Bills in the quick actions row.',
   },
   {
+    id: 'edit-history',
+    category: 'personal',
+    emoji: '📝',
+    title: 'Edit History & Audit Trail',
+    tag: 'Full Transparency',
+    summary:
+      'Whenever a transaction or group expense amount/note is edited, KhataCircle records the previous values and timestamps so both sides can verify what changed.',
+    howToUse:
+      'Tap the Edited ℹ️ badge on any modified transaction or expense row to view its edit history table.',
+  },
+  {
     id: 'swipe-actions',
     category: 'personal',
     emoji: '👆',
@@ -131,6 +142,17 @@ const FEATURES: FeatureItem[] = [
       'Split any group expense 6 ways: 1) Equal (=) divides evenly with exact paise rounding; 2) Percentage (%) assigns % shares totaling 100%; 3) Custom (₹) sets exact rupee amounts; 4) Itemized Bill assigns individual items + pro-rated tax/delivery; 5) Shares (1x, 2x, 3x) splits by multipliers like couples or nights stayed; 6) Equal ± ₹ adjusts specific members before splitting the rest equally.',
     howToUse:
       'Tap + Add Expense in a Group → choose any of the 6 split methods. You can also set your preferred default split in Settings.',
+  },
+  {
+    id: 'recurring-bills',
+    category: 'engines',
+    emoji: '🔁',
+    title: 'Recurring Bills & Auto-Expenses',
+    tag: 'Monthly Rent & Bills',
+    summary:
+      'Automate repeating group bills like flat rent, Wi-Fi, electricity, or maid salary on a weekly, monthly, or yearly schedule without re-entering them every cycle.',
+    howToUse:
+      'Open a Group → tap Recurring Bills to add, pause, or trigger a repeating expense.',
   },
   {
     id: 'engine-classic',
