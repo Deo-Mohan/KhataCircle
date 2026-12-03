@@ -15,6 +15,9 @@ import {
   GestureResponderEvent,
   PanResponderGestureState,
 } from 'react-native';
+import { PinActionIcon, TrashActionIcon } from './svg/LedgerIcons';
+import { useApp } from '../context/AppContext';
+import { triggerLightHaptic } from '../utils/haptics';
 
 interface SlideActionCardProps {
   isPinned?: boolean;
@@ -23,7 +26,7 @@ interface SlideActionCardProps {
   children: React.ReactNode;
 }
 
-const ACTION_PANEL_WIDTH = 140;
+const ACTION_PANEL_WIDTH = 112;
 
 export const SlideActionCard: React.FC<SlideActionCardProps> = ({
   isPinned = false,
@@ -31,10 +34,14 @@ export const SlideActionCard: React.FC<SlideActionCardProps> = ({
   onDelete,
   children,
 }) => {
+  const { colors, hapticsEnabled } = useApp();
+  const hapticsRef = useRef(hapticsEnabled);
+  hapticsRef.current = hapticsEnabled;
   const translateX = useRef(new Animated.Value(0)).current;
   const [isOpen, setIsOpen] = useState(false);
 
   const snapOpen = () => {
+    triggerLightHaptic(hapticsRef.current);
     Animated.spring(translateX, {
       toValue: ACTION_PANEL_WIDTH,
       useNativeDriver: true,
@@ -79,30 +86,36 @@ export const SlideActionCard: React.FC<SlideActionCardProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Underlying Actions Panel (Revealed on slide from left-to-right) */}
+      {/* Underlying Actions Panel (Icon-only, transparent background) */}
       <View style={styles.actionsPanel}>
         <TouchableOpacity
-          style={[styles.actionBtn, styles.pinBtn, isPinned && styles.unpinBtn]}
+          style={styles.actionBtn}
           onPress={() => {
             snapClosed();
             onPin();
           }}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
+          accessibilityLabel={isPinned ? 'Unpin' : 'Pin'}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Text style={styles.actionIcon}>{isPinned ? '📍' : '📌'}</Text>
-          <Text style={styles.actionText}>{isPinned ? 'Unpin' : 'Pin'}</Text>
+          <PinActionIcon
+            size={23}
+            color={isPinned ? '#D97706' : colors.inkPrimary}
+            filled={isPinned}
+          />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.actionBtn, styles.deleteBtn]}
+          style={styles.actionBtn}
           onPress={() => {
             snapClosed();
             onDelete();
           }}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
+          accessibilityLabel="Delete"
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Text style={styles.actionIcon}>🗑️</Text>
-          <Text style={styles.actionText}>Delete</Text>
+          <TrashActionIcon size={23} color="#EF4444" />
         </TouchableOpacity>
       </View>
 
@@ -133,7 +146,7 @@ const styles = StyleSheet.create({
   container: {
     position: 'relative',
     marginBottom: 10,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
   },
   actionsPanel: {
@@ -143,47 +156,22 @@ const styles = StyleSheet.create({
     left: 0,
     flexDirection: 'row',
     width: ACTION_PANEL_WIDTH,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
     zIndex: 1,
     alignItems: 'center',
+    justifyContent: 'space-evenly',
     paddingHorizontal: 6,
   },
   actionBtn: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    marginHorizontal: 3,
-    marginVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  pinBtn: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FDE68A',
-  },
-  unpinBtn: {
-    backgroundColor: '#EEF2FF',
-    borderColor: '#C7D2FE',
-  },
-  deleteBtn: {
-    backgroundColor: '#FEE2E2',
-    borderColor: '#FECACA',
-  },
-  actionIcon: {
-    fontSize: 13,
-    marginBottom: 2,
-  },
-  actionText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#0F172A',
+    paddingVertical: 12,
+    backgroundColor: 'transparent',
   },
   cardWrapper: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    backgroundColor: 'transparent',
+    borderRadius: 16,
     zIndex: 2,
     position: 'relative',
   },

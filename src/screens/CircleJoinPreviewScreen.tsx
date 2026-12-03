@@ -27,7 +27,7 @@ export const CircleJoinPreviewScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { circleId, circleTitle, creatorName, memberCount, requiresApproval } = route.params;
-  const { app, profile } = useApp();
+  const { app, profile, colors } = useApp();
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -77,29 +77,33 @@ export const CircleJoinPreviewScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>CIRCLE PREVIEW</Text>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <View style={[styles.badge, { backgroundColor: colors.brandTint }]}>
+          <Text style={[styles.badgeText, { color: colors.brandPrimary }]}>CIRCLE PREVIEW</Text>
         </View>
 
-        <Text style={styles.title}>{circleTitle}</Text>
+        <Text style={[styles.title, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+          {circleTitle}
+        </Text>
 
-        <View style={styles.divider} />
-
-        <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Created by</Text>
-          <Text style={styles.metaValue}>{creatorName || 'Circle Owner'}</Text>
-        </View>
+        <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Members</Text>
-          <Text style={styles.metaValue}>{memberCount} {memberCount === 1 ? 'member' : 'members'}</Text>
+          <Text style={[styles.metaLabel, { color: colors.inkTertiary }]}>Created by</Text>
+          <Text style={[styles.metaValue, { color: colors.inkPrimary }]}>{creatorName || 'Circle Owner'}</Text>
         </View>
 
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Join Mode</Text>
-          <Text style={styles.metaValue}>
+          <Text style={[styles.metaLabel, { color: colors.inkTertiary }]}>Members</Text>
+          <Text style={[styles.metaValue, { color: colors.inkPrimary }]}>
+            {memberCount} {memberCount === 1 ? 'member' : 'members'}
+          </Text>
+        </View>
+
+        <View style={styles.metaRow}>
+          <Text style={[styles.metaLabel, { color: colors.inkTertiary }]}>Join Mode</Text>
+          <Text style={[styles.metaValue, { color: colors.inkPrimary }]}>
             {requiresApproval ? 'Requires Owner Approval' : 'Instant Open Join'}
           </Text>
         </View>

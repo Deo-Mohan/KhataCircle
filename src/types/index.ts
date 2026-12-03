@@ -48,6 +48,8 @@ export interface UserIdentityContext {
 /**
  * Local Profile: represents the current device's identity
  */
+export type SettlementEngineMode = 'classic' | 'advance' | 'pool' | 'exact' | 'direct';
+
 export interface LocalProfile {
   id: string; // Stable UUID (permanent User ID)
   shortId?: string; // Human-readable short ID e.g. KC-7F4A9C2D
@@ -61,7 +63,8 @@ export interface LocalProfile {
   upiId?: string;
   currency?: string; // e.g. 'INR', 'USD', 'EUR', 'GBP', 'AED'
   currencySymbol?: string; // e.g. '₹', '$', '€', '£', 'AED'
-  settlementEngine?: 'classic' | 'advance';
+  settlementEngine?: SettlementEngineMode;
+  defaultSplitMethod?: SplitType;
   isCloudSynced: boolean;
   lastSyncedAt?: string;
   createdAt: string;
@@ -79,6 +82,7 @@ export interface Customer {
   email?: string;
   notes?: string;
   defaultShopName?: string;
+  avatarUrl?: string;
   currentNetBalance: number; // positive = you'll get, negative = you need to pay
   lastTransactionAt?: string;
   isArchived?: boolean;
@@ -160,6 +164,7 @@ export interface Group {
   creatorProfileId: string;
   activeCycleId?: string;
   openJoinEnabled?: boolean; // When true, users with active code join immediately without approval
+  cycleBudget?: number; // Optional target budget per cycle in rupees
   isPinned?: boolean; // Pinned to top of circles list
   pinnedAt?: string;
   version: number;

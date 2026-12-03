@@ -22,6 +22,7 @@ export class CustomerRepository {
     email?: string;
     notes?: string;
     defaultShopName?: string;
+    avatarUrl?: string;
     initialBalance?: number;
   }): Promise<Customer> {
     const now = new Date().toISOString();
@@ -33,6 +34,7 @@ export class CustomerRepository {
       email: data.email?.trim(),
       notes: data.notes?.trim(),
       defaultShopName: data.defaultShopName?.trim(),
+      avatarUrl: data.avatarUrl?.trim() || undefined,
       currentNetBalance: data.initialBalance ?? 0,
       isArchived: false,
       version: 1,
@@ -42,14 +44,15 @@ export class CustomerRepository {
     };
 
     await this.db.run(
-      `INSERT INTO customers (id, owner_profile_id, name, phone_number, default_shop_name, current_net_balance, version, sync_status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO customers (id, owner_profile_id, name, phone_number, default_shop_name, avatar_url, current_net_balance, version, sync_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         customer.id,
         customer.ownerProfileId,
         customer.name,
         customer.phoneNumber || null,
         customer.defaultShopName || null,
+        customer.avatarUrl || null,
         customer.currentNetBalance,
         customer.version,
         customer.syncStatus,
@@ -83,6 +86,7 @@ export class CustomerRepository {
       name: string;
       phone_number?: string;
       default_shop_name?: string;
+      avatar_url?: string;
       notes?: string;
       current_net_balance: number;
       last_transaction_at?: string;
@@ -103,6 +107,7 @@ export class CustomerRepository {
       name: r.name,
       phoneNumber: r.phone_number,
       defaultShopName: r.default_shop_name,
+      avatarUrl: r.avatar_url,
       notes: r.notes,
       currentNetBalance: r.current_net_balance,
       lastTransactionAt: r.last_transaction_at,
@@ -122,6 +127,7 @@ export class CustomerRepository {
       name: string;
       phone_number?: string;
       default_shop_name?: string;
+      avatar_url?: string;
       notes?: string;
       current_net_balance: number;
       last_transaction_at?: string;
@@ -141,6 +147,7 @@ export class CustomerRepository {
       name: r.name,
       phoneNumber: r.phone_number,
       defaultShopName: r.default_shop_name,
+      avatarUrl: r.avatar_url,
       notes: r.notes,
       currentNetBalance: r.current_net_balance,
       lastTransactionAt: r.last_transaction_at,
@@ -158,6 +165,7 @@ export class CustomerRepository {
     phoneNumber?: string;
     defaultShopName?: string;
     notes?: string;
+    avatarUrl?: string;
   }): Promise<Customer> {
     const customer = await this.getCustomerById(id);
     if (!customer) throw new Error(`Customer ${id} not found`);
@@ -169,12 +177,13 @@ export class CustomerRepository {
     const updatedPhone = updates.phoneNumber !== undefined ? updates.phoneNumber.trim() : customer.phoneNumber;
     const updatedShop = updates.defaultShopName !== undefined ? updates.defaultShopName.trim() : customer.defaultShopName;
     const updatedNotes = updates.notes !== undefined ? updates.notes.trim() : customer.notes;
+    const updatedAvatarUrl = updates.avatarUrl !== undefined ? (updates.avatarUrl.trim() || undefined) : customer.avatarUrl;
 
     await this.db.run(
       `UPDATE customers 
-       SET name = ?, phone_number = ?, default_shop_name = ?, notes = ?, version = ?, updated_at = ?, sync_status = 'pending'
+       SET name = ?, phone_number = ?, default_shop_name = ?, notes = ?, avatar_url = ?, version = ?, updated_at = ?, sync_status = 'pending'
        WHERE id = ?`,
-      [updatedName, updatedPhone || null, updatedShop || null, updatedNotes || null, newVersion, now, id]
+      [updatedName, updatedPhone || null, updatedShop || null, updatedNotes || null, updatedAvatarUrl || null, newVersion, now, id]
     );
 
     const updated = await this.getCustomerById(id);

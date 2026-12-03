@@ -17,6 +17,7 @@ import {
 import { generateUUID, generateJoinCode } from '../utils/crypto';
 import { dataEventHub } from '../core/DataEventHub';
 import { SyncQueueRepository } from '../repositories/SyncQueueRepository';
+import { getSupabaseClient } from './SupabaseClient';
 
 export interface JoinCodeValidationResult {
   valid: boolean;
@@ -154,8 +155,8 @@ export class CircleJoinEngine {
       };
     }
 
-    // Lookup token
-    const tokenRow = await this.db.get<{
+    // Lookup token locally first
+    let tokenRow = await this.db.get<{
       id: string;
       circle_id: string;
       token_code: string;
@@ -164,6 +165,73 @@ export class CircleJoinEngine {
       `SELECT * FROM circle_join_tokens WHERE token_code = ? AND is_active = 1 LIMIT 1`,
       [normalized]
     );
+
+    // Remote Supabase fallback for cross-device QR / code lookup
+    if (!tokenRow) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          const { data: remoteToken } = await client
+            .from('circle_join_tokens')
+            .select('*')
+            .eq('token_code', normalized)
+            .eq('is_active', 1)
+            .maybeSingle();
+
+          if (remoteToken && remoteToken.circle_id) {
+            const { data: remoteGroup } = await client
+              .from('groups')
+              .select('*')
+              .eq('id', remoteToken.circle_id)
+              .maybeSingle();
+
+            if (remoteGroup) {
+              await this.db.run(
+                `INSERT OR IGNORE INTO groups (id, title, category, description, image_url, creator_profile_id, active_cycle_id, open_join_enabled, cycle_budget, is_deleted, version, sync_status, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?)`,
+                [
+                  remoteGroup.id,
+                  remoteGroup.title,
+                  remoteGroup.category || 'other',
+                  remoteGroup.description || null,
+                  remoteGroup.image_url || null,
+                  remoteGroup.creator_profile_id,
+                  remoteGroup.active_cycle_id || null,
+                  remoteGroup.open_join_enabled ? 1 : 0,
+                  remoteGroup.cycle_budget ?? null,
+                  remoteGroup.is_deleted ? 1 : 0,
+                  remoteGroup.version || 1,
+                  remoteGroup.created_at || new Date().toISOString(),
+                  remoteGroup.updated_at || new Date().toISOString(),
+                ]
+              );
+
+              await this.db.run(
+                `INSERT OR IGNORE INTO circle_join_tokens (id, circle_id, token_code, created_by_profile_id, is_active, expires_at, created_at)
+                 VALUES (?, ?, ?, ?, 1, ?, ?)`,
+                [
+                  remoteToken.id,
+                  remoteToken.circle_id,
+                  remoteToken.token_code,
+                  remoteToken.created_by_profile_id,
+                  remoteToken.expires_at || null,
+                  remoteToken.created_at || new Date().toISOString(),
+                ]
+              );
+
+              tokenRow = {
+                id: remoteToken.id,
+                circle_id: remoteToken.circle_id,
+                token_code: remoteToken.token_code,
+                is_active: 1,
+              };
+            }
+          }
+        } catch (err) {
+          console.warn('Remote join code lookup failed:', err);
+        }
+      }
+    }
 
     if (!tokenRow) {
       return {
@@ -261,6 +329,7 @@ export class CircleJoinEngine {
         );
       } else {
         const newMemberId = generateUUID();
+        const emailVal = user.userEmail || `${user.shortId}@local.khata`;
         await this.db.run(
           `INSERT INTO group_members (id, group_id, profile_id, user_id, user_email, display_name, status, role, invited_at, joined_at, sync_status, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, 'accepted', 'member', ?, ?, 'pending', ?, ?)`,
@@ -269,7 +338,7 @@ export class CircleJoinEngine {
             circleId,
             user.userId,
             user.userId,
-            user.userEmail || `${user.shortId}@local.khata`,
+            emailVal,
             user.displayName,
             now,
             now,
@@ -277,6 +346,28 @@ export class CircleJoinEngine {
             now,
           ]
         );
+
+        const client = getSupabaseClient();
+        if (client) {
+          void client.from('group_members').upsert(
+            {
+              id: newMemberId,
+              group_id: circleId,
+              profile_id: user.userId,
+              user_id: user.userId,
+              user_email: emailVal,
+              display_name: user.displayName,
+              status: 'accepted',
+              role: 'member',
+              invited_at: now,
+              joined_at: now,
+              sync_status: 'synced',
+              created_at: now,
+              updated_at: now,
+            },
+            { onConflict: 'id' }
+          );
+        }
       }
 
       dataEventHub.emit('circle_members_updated', { groupId: circleId });
@@ -307,6 +398,24 @@ export class CircleJoinEngine {
         `INSERT INTO circle_join_requests (id, circle_id, requester_user_id, requester_name, requester_short_id, status, sync_status, created_at)
          VALUES (?, ?, ?, ?, ?, 'pending', 'pending', ?)`,
         [requestId, circleId, user.userId, user.displayName, user.shortId, now]
+      );
+    }
+
+    const client = getSupabaseClient();
+    if (client && requestId) {
+      void client.from('circle_join_requests').upsert(
+        {
+          id: requestId,
+          circle_id: circleId,
+          requester_user_id: user.userId,
+          requester_name: user.displayName,
+          requester_short_id: user.shortId,
+          status: 'pending',
+          sync_status: 'synced',
+          created_at: now,
+          updated_at: now,
+        },
+        { onConflict: 'id' }
       );
     }
 

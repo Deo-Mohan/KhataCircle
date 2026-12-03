@@ -5,7 +5,8 @@
  */
 
 import { DatabaseAdapter } from '../database/DatabaseAdapter';
-import { RemoteSyncProvider } from './SupabaseClient';
+import { getSupabaseClient, RemoteSyncProvider } from './SupabaseClient';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ConnectivityService } from './ConnectivityService';
 import { ConflictResolver } from './ConflictResolver';
 import { NotificationService } from './NotificationService';
@@ -25,6 +26,7 @@ export class RealtimeSyncService {
   private lastSyncTimestamp: string = '1970-01-01T00:00:00.000Z';
   private subscribers: Set<RealtimeEventSubscriber> = new Set();
   private currentPullPromise: Promise<{ pulledCount: number; conflictCount: number; errors: string[] }> | null = null;
+  private realtimeChannel: RealtimeChannel | null = null;
 
   constructor(
     private db: DatabaseAdapter,
@@ -71,6 +73,52 @@ export class RealtimeSyncService {
 
   setLastSyncTimestamp(ts: string): void {
     this.lastSyncTimestamp = ts;
+  }
+
+  /**
+   * Subscribes to live Supabase Postgres Changes across multi-user Circle tables.
+   */
+  startSupabaseRealtime(): void {
+    const client = getSupabaseClient();
+    if (!client || this.realtimeChannel) return;
+
+    const tableEntityMap: Array<{ table: string; entityType: string }> = [
+      { table: 'groups', entityType: 'group' },
+      { table: 'group_members', entityType: 'group_member' },
+      { table: 'expense_cycles', entityType: 'expense_cycle' },
+      { table: 'expenses', entityType: 'expense' },
+      { table: 'expense_participants', entityType: 'expense_participant' },
+      { table: 'user_connections', entityType: 'user_connection' },
+      { table: 'group_invitations', entityType: 'group_invitation' },
+      { table: 'notifications', entityType: 'notification' },
+    ];
+
+    let channel = client.channel('khatacircle-realtime');
+    for (const entry of tableEntityMap) {
+      channel = channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: entry.table },
+        (change) => {
+          const eventType = change.eventType as 'INSERT' | 'UPDATE' | 'DELETE';
+          const payload = (
+            eventType === 'DELETE' ? change.old : change.new
+          ) as Record<string, unknown>;
+          if (payload && typeof payload === 'object') {
+            void this.handleRealtimeEvent(entry.entityType, eventType, payload);
+          }
+        }
+      );
+    }
+
+    this.realtimeChannel = channel.subscribe();
+  }
+
+  stopSupabaseRealtime(): void {
+    const client = getSupabaseClient();
+    if (client && this.realtimeChannel) {
+      void client.removeChannel(this.realtimeChannel);
+      this.realtimeChannel = null;
+    }
   }
 
   /**

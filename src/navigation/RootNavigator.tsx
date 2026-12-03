@@ -4,9 +4,13 @@
  * Zero Cycle Ceremony, Social Connections, and Security.
  */
 
-import React from 'react';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import React, { useEffect, useRef } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from './types';
+import { useApp } from '../context/AppContext';
+import { theme } from '../utils/theme';
 
 // Screen Imports
 import { SplashScreen } from '../screens/SplashScreen';
@@ -42,19 +46,74 @@ import { BackupRecoveryScreen } from '../screens/BackupRecoveryScreen';
 import { RestoreBackupScreen } from '../screens/RestoreBackupScreen';
 import { AppLockScreen } from '../screens/AppLockScreen';
 import { NotificationCenterScreen } from '../screens/NotificationCenterScreen';
+import { FeaturesGuideScreen } from '../screens/FeaturesGuideScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
+  const { app, colors } = useApp();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const appStateRef = useRef<AppStateStatus>((AppState.currentState as AppStateStatus) || 'active');
+  const backgroundAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', async (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+
+      if (nextState === 'background' || nextState === 'inactive') {
+        if (backgroundAtRef.current === null) {
+          backgroundAtRef.current = Date.now();
+        }
+        return;
+      }
+
+      if (prevState !== 'active' && nextState === 'active' && backgroundAtRef.current !== null) {
+        const elapsedMs = Date.now() - backgroundAtRef.current;
+        backgroundAtRef.current = null;
+
+        if (!app) return;
+        try {
+          const [isLockEnabled, timeoutPref] = await Promise.all([
+            app.appLock.isAppLockEnabled(),
+            app.secureStorage.get('kc_pref_autolock_timeout'),
+          ]);
+          if (!isLockEnabled) return;
+
+          const thresholdMs =
+            timeoutPref === '5m' ? 5 * 60 * 1000 : timeoutPref === '1m' ? 60 * 1000 : 0;
+
+          if (elapsedMs >= thresholdMs) {
+            const state = navigation.getState();
+            const currentRoute = state?.routes?.[state.routes.length - 1]?.name;
+            if (currentRoute !== 'AppLockScreen' && currentRoute !== 'Splash') {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'AppLockScreen', params: { mode: 'unlock' } }],
+              });
+            }
+          }
+        } catch (err) {
+          console.warn('Auto-lock check failed:', err);
+        }
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [app, navigation]);
+
   return (
     <Stack.Navigator
       initialRouteName="Splash"
       screenOptions={{
         headerStyle: {
-          backgroundColor: '#FFFFFF',
+          backgroundColor: colors.surface1,
         },
-        headerTintColor: '#0F172A',
+        headerTintColor: colors.inkPrimary,
         headerTitleStyle: {
+          fontFamily: theme.typography.fonts.headingBold,
           fontWeight: '700',
         },
         headerShadowVisible: false,
@@ -155,7 +214,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="CircleRecycleBin"
         component={CircleRecycleBinScreen}
-        options={{ title: 'Circle Recycle Bin' }}
+        options={{ title: 'Circle Bin' }}
       />
       <Stack.Screen
         name="CircleAnalytics"
@@ -242,6 +301,11 @@ export const RootNavigator: React.FC = () => {
         name="Settings"
         component={SettingsScreen}
         options={{ title: 'Settings' }}
+      />
+      <Stack.Screen
+        name="FeaturesGuide"
+        component={FeaturesGuideScreen}
+        options={{ title: 'KhataCircle Features' }}
       />
       <Stack.Screen
         name="BackupRecovery"

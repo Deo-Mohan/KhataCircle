@@ -4,9 +4,10 @@
  * network connectivity status, and background synchronization state.
  */
 
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, ReactNode } from 'react';
 import { KhataCircleApp, getKhataCircleApp } from '../core/KhataCircleApp';
 import { LocalProfile } from '../types/index';
+import { ThemeMode, ThemePalette, getThemePalette } from '../utils/theme';
 
 export interface AppContextType {
   app: KhataCircleApp | null;
@@ -15,9 +16,15 @@ export interface AppContextType {
   isOnline: boolean;
   unreadCount: number;
   isDarkMode: boolean;
-  themeMode: 'light' | 'dark';
+  isWalnutMode: boolean;
+  themeMode: ThemeMode;
+  colors: ThemePalette;
+  privacyMode: boolean;
+  hapticsEnabled: boolean;
   toggleTheme: () => void;
-  setThemeMode: (mode: 'light' | 'dark') => void;
+  setThemeMode: (mode: ThemeMode) => void;
+  setPrivacyMode: (enabled: boolean) => Promise<void>;
+  setHapticsEnabled: (enabled: boolean) => Promise<void>;
   refreshProfile: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -35,15 +42,17 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
   const [profile, setProfile] = useState<LocalProfile | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [themeMode, setThemeModeState] = useState<'light' | 'dark'>(() => {
+  const [privacyMode, setPrivacyModeState] = useState<boolean>(false);
+  const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(true);
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       const saved = window.localStorage.getItem('khatacircle_theme');
-      if (saved === 'dark' || saved === 'light') return saved;
+      if (saved === 'dark' || saved === 'light' || saved === 'walnut') return saved;
     }
     return 'light';
   });
 
-  const setThemeMode = useCallback((mode: 'light' | 'dark') => {
+  const setThemeMode = useCallback((mode: ThemeMode) => {
     setThemeModeState(mode);
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
@@ -57,6 +66,30 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
   }, [themeMode, setThemeMode]);
 
   const isDarkMode = themeMode === 'dark';
+  const isWalnutMode = themeMode === 'walnut';
+  const colors = useMemo(() => getThemePalette(themeMode), [themeMode]);
+
+  const setPrivacyMode = useCallback(async (enabled: boolean) => {
+    setPrivacyModeState(enabled);
+    if (app) {
+      try {
+        await app.secureStorage.set('kc_pref_privacy_hide_balances', String(enabled));
+      } catch (err) {
+        console.warn('Failed to persist privacy mode:', err);
+      }
+    }
+  }, [app]);
+
+  const setHapticsEnabled = useCallback(async (enabled: boolean) => {
+    setHapticsEnabledState(enabled);
+    if (app) {
+      try {
+        await app.secureStorage.set('kc_pref_haptic_feedback', String(enabled));
+      } catch (err) {
+        console.warn('Failed to persist haptic feedback preference:', err);
+      }
+    }
+  }, [app]);
 
   const refreshProfile = useCallback(async () => {
     if (!app) return;
@@ -108,8 +141,18 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         setApp(appInstance);
         setIsOnline(appInstance.connectivity.isOnline());
 
-        const initialProfile = await appInstance.profileRepo.getProfile();
+        const [initialProfile, savedPrivacy, savedHaptics] = await Promise.all([
+          appInstance.profileRepo.getProfile(),
+          appInstance.secureStorage.get('kc_pref_privacy_hide_balances'),
+          appInstance.secureStorage.get('kc_pref_haptic_feedback'),
+        ]);
         if (isMounted) {
+          if (savedPrivacy !== null) {
+            setPrivacyModeState(savedPrivacy === 'true');
+          }
+          if (savedHaptics !== null) {
+            setHapticsEnabledState(savedHaptics === 'true');
+          }
           setProfile(initialProfile);
           if (initialProfile) {
             const unread = await appInstance.notificationService.getNotifications(
@@ -153,9 +196,15 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         isOnline,
         unreadCount,
         isDarkMode,
+        isWalnutMode,
         themeMode,
+        colors,
+        privacyMode,
+        hapticsEnabled,
         toggleTheme,
         setThemeMode,
+        setPrivacyMode,
+        setHapticsEnabled,
         refreshProfile,
         refreshNotifications,
         syncNow,

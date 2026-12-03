@@ -25,6 +25,9 @@ import { useApp } from '../context/AppContext';
 import { GroupMember } from '../types/index';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { TagInput } from '../components/TagInput';
+import { commitAllTagText } from '../utils/tagParser';
 
 type RouteProps = RouteProp<RootStackParamList, 'GroupMembers'>;
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'GroupMembers'>;
@@ -33,10 +36,11 @@ export const GroupMembersScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { groupId } = route.params;
-  const { app } = useApp();
+  const { app, isDarkMode, themeMode, colors } = useApp();
 
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [pendingCustomNames, setPendingCustomNames] = useState<string[]>([]);
   const [customInput, setCustomInput] = useState('');
   const [isAdding, setIsAdding] = useState(false);
 
@@ -62,14 +66,8 @@ export const GroupMembersScreen: React.FC = () => {
   }, [loadMembers]);
 
   const handleAddCustomMembers = async () => {
-    const trimmed = customInput.trim();
-    if (!trimmed || !app) return;
-
-    const names = trimmed
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
+    if (!app) return;
+    const { nextTags: names } = commitAllTagText(customInput, pendingCustomNames);
     if (names.length === 0) return;
 
     setIsAdding(true);
@@ -85,6 +83,7 @@ export const GroupMembersScreen: React.FC = () => {
           role: 'member',
         });
       }
+      setPendingCustomNames([]);
       setCustomInput('');
       const count = names.length;
       Alert.alert(
@@ -146,27 +145,36 @@ export const GroupMembersScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
       <OfflineBanner />
 
       {/* Top Header Card */}
-      <View style={styles.headerCard}>
+      <View style={[styles.headerCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.title}>Circle Members</Text>
-            <Text style={styles.subtitle}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
+            <Text style={[styles.title, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+              Circle Members
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.inkSecondary }]}>
               Total {members.length} member{members.length === 1 ? '' : 's'} in this Circle
             </Text>
           </View>
           <TouchableOpacity
-            style={styles.qrShareBtn}
+            style={[
+              styles.qrShareBtn,
+              { flexShrink: 0, backgroundColor: colors.brandTint, borderColor: colors.borderSubtle },
+            ]}
             onPress={() => navigation.navigate('CircleAddPeople', { groupId })}
             activeOpacity={0.8}
           >
@@ -174,79 +182,102 @@ export const GroupMembersScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Quick Comma-Separated Custom Add Input */}
+        {/* Quick Tag/Pill Custom Add Input */}
         <View style={styles.quickAddContainer}>
           <Text style={styles.quickAddLabel}>Add Custom Member(s)</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.textInput}
-              placeholder="e.g. Rahul, Priya, Amit (comma separated)"
-              placeholderTextColor="#94A3B8"
-              value={customInput}
-              onChangeText={setCustomInput}
-              onSubmitEditing={handleAddCustomMembers}
-              returnKeyType="done"
+          <View style={styles.tagInputBlock}>
+            <TagInput
+              tags={pendingCustomNames}
+              onChangeTags={setPendingCustomNames}
+              inputValue={customInput}
+              onChangeInput={setCustomInput}
+              placeholder="Type name + comma or Enter (e.g. Rahul, Priya)"
+              isDarkMode={isDarkMode}
             />
             <TouchableOpacity
-              style={[styles.addBtn, !customInput.trim() && styles.addBtnDisabled]}
-              disabled={!customInput.trim() || isAdding}
+              style={[
+                styles.addBtn,
+                styles.addMembersSubmitBtn,
+                pendingCustomNames.length === 0 && !customInput.trim() && styles.addBtnDisabled,
+              ]}
+              disabled={(pendingCustomNames.length === 0 && !customInput.trim()) || isAdding}
               onPress={handleAddCustomMembers}
               activeOpacity={0.7}
             >
               {isAdding ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Text style={styles.addBtnText}>+ Add</Text>
+                <Text style={styles.addBtnText}>
+                  + Save {pendingCustomNames.length > 0 ? `(${pendingCustomNames.length + (customInput.trim() ? 1 : 0)}) ` : ''}Member
+                  {pendingCustomNames.length + (customInput.trim() ? 1 : 0) === 1 ? '' : 's'}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
           <Text style={styles.quickAddHelp}>
-            Type comma-separated names to quickly add multiple members for personal expense tracking.
+            Type a comma (,) or press Enter to turn names into pills. Tap × or Backspace on an empty field to remove.
           </Text>
         </View>
       </View>
 
       {/* SECTION 1: Connected / Live Members */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>
+        <Text style={[styles.sectionTitle, { color: colors.inkSecondary }]}>
           Connected Members ({liveMembers.length})
         </Text>
-        <Text style={styles.sectionBadge}>SYNCHRONIZED</Text>
+        <Text style={[styles.sectionBadge, { backgroundColor: colors.assetBg, color: colors.assetPrimary, borderColor: colors.borderSubtle }]}>
+          SYNCHRONIZED
+        </Text>
       </View>
 
       {liveMembers.map((item, idx) => {
         const isOwner = item.role === 'owner';
         return (
-          <View key={item.id ? `live_${item.id}` : `live_idx_${idx}`} style={styles.memberCard}>
-            <View style={[styles.avatar, isOwner && styles.avatarOwner]}>
-              <Text style={[styles.avatarText, isOwner && styles.avatarTextOwner]}>
+          <View
+            key={item.id ? `live_${item.id}` : `live_idx_${idx}`}
+            style={[styles.memberCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
+          >
+            <View
+              style={[
+                styles.avatar,
+                { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                isOwner && (isDarkMode ? { backgroundColor: '#3B2E12', borderColor: '#785A1A' } : styles.avatarOwner),
+              ]}
+            >
+              <Text
+                style={[
+                  styles.avatarText,
+                  { color: colors.inkPrimary },
+                  isOwner && (isDarkMode ? { color: '#FDE68A' } : styles.avatarTextOwner),
+                ]}
+              >
                 {(item.displayName || item.userEmail).charAt(0).toUpperCase()}
               </Text>
             </View>
 
             <View style={styles.infoCol}>
               <View style={styles.nameRow}>
-                <Text style={styles.name}>{item.displayName || item.userEmail}</Text>
+                <Text style={[styles.name, { color: colors.inkPrimary }]}>{item.displayName || item.userEmail}</Text>
                 {isOwner ? (
-                  <View style={styles.ownerBadge}>
-                    <Text style={styles.ownerBadgeText}>👑 Owner</Text>
+                  <View style={[styles.ownerBadge, isDarkMode && { backgroundColor: '#3B2E12', borderColor: '#785A1A' }]}>
+                    <Text style={[styles.ownerBadgeText, isDarkMode && { color: '#FDE68A' }]}>👑 Owner</Text>
                   </View>
                 ) : (
-                  <View style={styles.liveBadge}>
+                  <View style={[styles.liveBadge, { backgroundColor: colors.assetBg, borderColor: colors.borderSubtle }]}>
                     <Text style={styles.liveBadgeDot}>●</Text>
-                    <Text style={styles.liveBadgeText}>LIVE</Text>
+                    <Text style={[styles.liveBadgeText, { color: colors.assetPrimary }]}>LIVE</Text>
                   </View>
                 )}
               </View>
-              <Text style={styles.email} numberOfLines={1}>
+              <Text style={[styles.email, { color: colors.inkSecondary }]} numberOfLines={1}>
                 {isOwner
                   ? 'Circle Creator & Host'
                   : 'Joined via Join Code / QR • Real-time Sync'}
               </Text>
             </View>
 
-            <View style={styles.statusPill}>
-              <Text style={styles.statusText}>{item.status}</Text>
+            <View style={[styles.statusPill, { backgroundColor: colors.surface2 }]}>
+              <Text style={[styles.statusText, { color: colors.inkSecondary }]}>{item.status}</Text>
             </View>
           </View>
         );
@@ -254,14 +285,14 @@ export const GroupMembersScreen: React.FC = () => {
 
       {/* SECTION 2: Custom Members (Personal Record) Banner */}
       <View style={styles.customSectionWrapper}>
-        <View style={styles.customBanner}>
+        <View style={[styles.customBanner, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <View style={styles.customBannerHeader}>
             <Text style={styles.customBannerIcon}>👥</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.customBannerTitle}>
-                Custom Members (Personal Record)
+              <Text style={[styles.customBannerTitle, { color: colors.inkPrimary }]}>
+                Custom Members
               </Text>
-              <Text style={styles.customBannerSubtitle}>
+              <Text style={[styles.customBannerSubtitle, { color: colors.inkSecondary }]}>
                 Members added manually by you for offline expense tracking & splitting.
               </Text>
             </View>
@@ -269,43 +300,50 @@ export const GroupMembersScreen: React.FC = () => {
         </View>
 
         {customMembers.length === 0 ? (
-          <View style={styles.emptyCustomBox}>
-            <Text style={styles.emptyCustomText}>
+          <View style={[styles.emptyCustomBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+            <Text style={[styles.emptyCustomText, { color: colors.inkSecondary }]}>
               No custom members added yet. Type names above to add friends for personal tracking.
             </Text>
           </View>
         ) : (
           customMembers.map((item, idx) => (
-            <View key={item.id ? `custom_${item.id}` : `custom_idx_${idx}`} style={[styles.memberCard, styles.customMemberCard]}>
-              <View style={[styles.avatar, styles.avatarCustom]}>
-                <Text style={[styles.avatarText, styles.avatarTextCustom]}>
+            <View
+              key={item.id ? `custom_${item.id}` : `custom_idx_${idx}`}
+              style={[
+                styles.memberCard,
+                styles.customMemberCard,
+                { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <View style={[styles.avatar, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+                <Text style={[styles.avatarText, { color: colors.inkPrimary }]}>
                   {(item.displayName || item.userEmail).charAt(0).toUpperCase()}
                 </Text>
               </View>
 
               <View style={styles.infoCol}>
                 <View style={styles.nameRow}>
-                  <Text style={styles.name}>{item.displayName || item.userEmail}</Text>
-                  <View style={styles.customBadge}>
-                    <Text style={styles.customBadgeText}>Custom</Text>
+                  <Text style={[styles.name, { color: colors.inkPrimary }]}>{item.displayName || item.userEmail}</Text>
+                  <View style={[styles.customBadge, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+                    <Text style={[styles.customBadgeText, { color: colors.inkSecondary }]}>Custom</Text>
                   </View>
                 </View>
-                <Text style={styles.customEmailDesc} numberOfLines={1}>
+                <Text style={[styles.customEmailDesc, { color: colors.inkSecondary }]} numberOfLines={1}>
                   Personal Record • Offline Member
                 </Text>
               </View>
 
               <View style={styles.customActionCol}>
                 <TouchableOpacity
-                  style={styles.editMemberBtn}
+                  style={[styles.editMemberBtn, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}
                   onPress={() => handleOpenEditMember(item)}
                   activeOpacity={0.7}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Text style={styles.editMemberBtnText}>✏️ Edit</Text>
+                  <Text style={[styles.editMemberBtnText, { color: colors.brandPrimary }]}>✏️ Edit</Text>
                 </TouchableOpacity>
-                <View style={styles.customStatusPill}>
-                  <Text style={styles.customStatusText}>Personal</Text>
+                <View style={[styles.customStatusPill, { backgroundColor: colors.surface2 }]}>
+                  <Text style={[styles.customStatusText, { color: colors.inkSecondary }]}>Personal</Text>
                 </View>
               </View>
             </View>
@@ -321,20 +359,23 @@ export const GroupMembersScreen: React.FC = () => {
         onRequestClose={() => setEditingMember(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Member Name</Text>
-              <Text style={styles.modalSubtitle}>
+              <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>Edit Member Name</Text>
+              <Text style={[styles.modalSubtitle, { color: colors.inkSecondary }]}>
                 Update the display name of this personal record member.
               </Text>
             </View>
 
             <View style={styles.modalInputGroup}>
-              <Text style={styles.modalInputLabel}>MEMBER NAME</Text>
+              <Text style={[styles.modalInputLabel, { color: colors.inkTertiary }]}>MEMBER NAME</Text>
               <TextInput
-                style={styles.modalTextInput}
+                style={[
+                  styles.modalTextInput,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+                ]}
                 placeholder="Enter member name"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.inkTertiary}
                 value={editNameInput}
                 onChangeText={setEditNameInput}
                 autoFocus={true}
@@ -345,12 +386,12 @@ export const GroupMembersScreen: React.FC = () => {
 
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
-                style={styles.modalCancelBtn}
+                style={[styles.modalCancelBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}
                 onPress={() => setEditingMember(null)}
                 disabled={isSavingName}
                 activeOpacity={0.7}
               >
-                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                <Text style={[styles.modalCancelBtnText, { color: colors.inkSecondary }]}>Cancel</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -447,6 +488,12 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  tagInputBlock: {
+    gap: 10,
+  },
+  addMembersSubmitBtn: {
+    width: '100%',
   },
   textInput: {
     flex: 1,

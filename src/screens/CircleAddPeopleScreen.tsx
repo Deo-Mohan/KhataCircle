@@ -11,11 +11,9 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   Alert,
   Share,
   Switch,
-  TextInput,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
@@ -24,6 +22,9 @@ import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { CircleJoinToken, CircleJoinRequest, Group } from '../types/index';
 import { theme } from '../utils/theme';
+import { TagInput } from '../components/TagInput';
+import { commitAllTagText } from '../utils/tagParser';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 
 type RouteProps = RouteProp<RootStackParamList, 'CircleAddPeople'>;
 
@@ -31,7 +32,7 @@ export const CircleAddPeopleScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { groupId } = route.params;
-  const { app, profile } = useApp();
+  const { app, profile, isDarkMode, themeMode, colors } = useApp();
 
   const [group, setGroup] = useState<Group | null>(null);
   const [activeToken, setActiveToken] = useState<CircleJoinToken | null>(null);
@@ -39,15 +40,12 @@ export const CircleAddPeopleScreen: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
   const [openJoin, setOpenJoin] = useState<boolean>(false);
+  const [pendingManualNames, setPendingManualNames] = useState<string[]>([]);
   const [newMemberName, setNewMemberName] = useState<string>('');
 
   const handleQuickAddMember = async () => {
-    const trimmed = newMemberName.trim();
-    if (!trimmed || !app) return;
-    const splitNames = trimmed
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    if (!app) return;
+    const { nextTags: splitNames } = commitAllTagText(newMemberName, pendingManualNames);
 
     if (splitNames.length === 0) return;
 
@@ -64,6 +62,7 @@ export const CircleAddPeopleScreen: React.FC = () => {
           role: 'member',
         });
       }
+      setPendingManualNames([]);
       setNewMemberName('');
       const count = splitNames.length;
       Alert.alert(
@@ -190,8 +189,8 @@ export const CircleAddPeopleScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
@@ -202,16 +201,24 @@ export const CircleAddPeopleScreen: React.FC = () => {
     : '';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
       {/* Header Info */}
-      <View style={styles.headerBox}>
+      <View style={[styles.headerBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1, marginRight: 8 }}>
-            <Text style={styles.circleName}>{group?.title || 'Circle'}</Text>
-            <Text style={styles.circleSubtitle}>Invite members via Join Code or QR scan</Text>
+            <Text style={[styles.circleName, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+              {group?.title || 'Circle'}
+            </Text>
+            <Text style={[styles.circleSubtitle, { color: colors.inkSecondary }]}>
+              Invite members via Join Code or QR scan
+            </Text>
           </View>
           <TouchableOpacity
-            style={styles.workspacePill}
+            style={[styles.workspacePill, { backgroundColor: colors.brandPrimary }]}
             onPress={() => navigation.navigate('GroupWorkspace', { groupId })}
             activeOpacity={0.8}
           >
@@ -221,7 +228,7 @@ export const CircleAddPeopleScreen: React.FC = () => {
       </View>
 
       {/* QR & Code Card */}
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         {activeToken ? (
           <View style={styles.qrSection}>
             <View style={styles.qrWrapper}>
@@ -233,15 +240,17 @@ export const CircleAddPeopleScreen: React.FC = () => {
               />
             </View>
 
-            <Text style={styles.codeLabel}>JOIN CODE</Text>
-            <View style={styles.codeBox}>
-              <Text style={styles.codeText}>{activeToken.joinCode}</Text>
+            <Text style={[styles.codeLabel, { color: colors.inkTertiary }]}>JOIN CODE</Text>
+            <View style={[styles.codeBox, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+              <Text style={[styles.codeText, { color: colors.inkPrimary }]}>{activeToken.joinCode}</Text>
             </View>
-            <Text style={styles.codeExpiryHint}>Share this code or let people scan the QR</Text>
+            <Text style={[styles.codeExpiryHint, { color: colors.inkSecondary }]}>
+              Share this code or let people scan the QR
+            </Text>
 
             <View style={styles.btnRow}>
               <TouchableOpacity
-                style={[styles.btn, styles.btnPrimary]}
+                style={[styles.btn, styles.btnPrimary, { backgroundColor: colors.brandPrimary }]}
                 onPress={handleShareCode}
                 activeOpacity={0.8}
               >
@@ -250,12 +259,16 @@ export const CircleAddPeopleScreen: React.FC = () => {
 
               {isOwner && (
                 <TouchableOpacity
-                  style={[styles.btn, styles.btnSecondary]}
+                  style={[
+                    styles.btn,
+                    styles.btnSecondary,
+                    { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                  ]}
                   onPress={handleGenerateNewCode}
                   disabled={isActionLoading}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.btnSecondaryText}>New Code</Text>
+                  <Text style={[styles.btnSecondaryText, { color: colors.inkPrimary }]}>New Code</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -266,16 +279,20 @@ export const CircleAddPeopleScreen: React.FC = () => {
                 onPress={handleRevokeCode}
                 disabled={isActionLoading}
               >
-                <Text style={styles.revokeBtnText}>Revoke Current Code</Text>
+                <Text style={[styles.revokeBtnText, { color: colors.liabilityPrimary }]}>
+                  Revoke Current Code
+                </Text>
               </TouchableOpacity>
             )}
           </View>
         ) : (
           <View style={styles.noCodeSection}>
-            <Text style={styles.noCodeText}>No active join code for this Circle.</Text>
+            <Text style={[styles.noCodeText, { color: colors.inkSecondary }]}>
+              No active join code for this Circle.
+            </Text>
             {isOwner && (
               <TouchableOpacity
-                style={[styles.btn, styles.btnPrimary, { marginTop: 16 }]}
+                style={[styles.btn, styles.btnPrimary, { marginTop: 16, backgroundColor: colors.brandPrimary }]}
                 onPress={handleGenerateNewCode}
                 disabled={isActionLoading}
               >
@@ -288,18 +305,18 @@ export const CircleAddPeopleScreen: React.FC = () => {
 
       {/* Circle Settings (Owner only) */}
       {isOwner && (
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <View style={styles.switchRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={styles.switchTitle}>Open Join Mode</Text>
-              <Text style={styles.switchSubtitle}>
+              <Text style={[styles.switchTitle, { color: colors.inkPrimary }]}>Open Join Mode</Text>
+              <Text style={[styles.switchSubtitle, { color: colors.inkSecondary }]}>
                 Allow users with code to join automatically without owner approval
               </Text>
             </View>
             <Switch
               value={openJoin}
               onValueChange={handleToggleOpenJoin}
-              trackColor={{ false: '#CBD5E1', true: theme.colors.light.brandPrimary }}
+              trackColor={{ false: colors.borderSubtle, true: colors.brandPrimary }}
               thumbColor="#FFFFFF"
             />
           </View>
@@ -307,27 +324,32 @@ export const CircleAddPeopleScreen: React.FC = () => {
       )}
 
       {/* Manual Member Addition (For Personal Record / Offline Use) */}
-      <View style={styles.card}>
-        <Text style={styles.manualAddTitle}>Write Member Name on Your Own</Text>
-        <Text style={styles.manualAddSubtitle}>
-          Add friends or roommates directly to track expenses like a personal group record, even if they don't have the app yet.
+      <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.manualAddTitle, { color: colors.inkPrimary }]}>Write Member Name on Your Own</Text>
+        <Text style={[styles.manualAddSubtitle, { color: colors.inkSecondary }]}>
+          Type a name and press Enter or comma (,) to create pills. Tap × or Backspace on an empty field to remove.
         </Text>
-        <View style={styles.manualAddRow}>
-          <TextInput
-            style={styles.manualInput}
-            placeholder="e.g. Rahul, Priya, Amit (comma separated)..."
-            placeholderTextColor="#94A3B8"
-            value={newMemberName}
-            onChangeText={setNewMemberName}
-            onSubmitEditing={handleQuickAddMember}
-            returnKeyType="done"
+        <View style={styles.manualAddStack}>
+          <TagInput
+            tags={pendingManualNames}
+            onChangeTags={setPendingManualNames}
+            inputValue={newMemberName}
+            onChangeInput={setNewMemberName}
+            placeholder="e.g. Rahul, Priya, Amit..."
+            isDarkMode={isDarkMode}
           />
           <TouchableOpacity
-            style={[styles.manualAddBtn, !newMemberName.trim() && styles.manualAddBtnDisabled]}
-            disabled={!newMemberName.trim() || isActionLoading}
+            style={[
+              styles.manualAddBtn,
+              pendingManualNames.length === 0 && !newMemberName.trim() && styles.manualAddBtnDisabled,
+            ]}
+            disabled={(pendingManualNames.length === 0 && !newMemberName.trim()) || isActionLoading}
             onPress={handleQuickAddMember}
           >
-            <Text style={styles.manualAddBtnText}>+ Add</Text>
+            <Text style={styles.manualAddBtnText}>
+              + Add {pendingManualNames.length > 0 ? `(${pendingManualNames.length + (newMemberName.trim() ? 1 : 0)}) ` : ''}Member
+              {pendingManualNames.length + (newMemberName.trim() ? 1 : 0) === 1 ? '' : 's'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -515,6 +537,10 @@ const styles = StyleSheet.create({
   },
   btnPrimary: {
     backgroundColor: theme.colors.light.brandPrimary,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 14,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 0,
   },
   btnPrimaryText: {
     color: '#FFFFFF',
@@ -525,6 +551,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#CBD5E1',
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
   },
   btnSecondaryText: {
     color: '#0F172A',
@@ -651,6 +681,9 @@ const styles = StyleSheet.create({
   manualAddRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  manualAddStack: {
+    gap: 10,
   },
   manualInput: {
     flex: 1,

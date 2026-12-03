@@ -10,7 +10,6 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
 } from 'react-native';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
@@ -20,13 +19,14 @@ import { GroupExpense } from '../types/index';
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 
 type RouteProps = RouteProp<RootStackParamList, 'HistoricalReport'>;
 
 export const HistoricalReportScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const { cycleId } = route.params;
-  const { app } = useApp();
+  const { app, colors, isDarkMode, themeMode } = useApp();
 
   const [report, setReport] = useState<HistoricalCycleReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,66 +48,94 @@ export const HistoricalReportScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
 
   if (!report) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.errorText}>Historical report could not be generated.</Text>
+      <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+        <Text style={[styles.errorText, { color: colors.inkSecondary }]}>Historical report could not be generated.</Text>
       </View>
     );
   }
 
+  const formatSafeDate = (iso?: string, fallback = 'Archived'): string => {
+    if (!iso) return fallback;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? fallback : d.toLocaleDateString();
+  };
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+    >
       <OfflineBanner />
 
       {/* Certification Header */}
-      <View style={styles.certCard}>
+      <View style={[styles.certCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.badgeRow}>
-          <View style={styles.certBadge}>
-            <Text style={styles.certBadgeText}>🔒 Certified Immutable Ledger</Text>
+          <View style={[styles.certBadge, { backgroundColor: colors.brandTint }]}>
+            <Text style={[styles.certBadgeText, { color: colors.brandPrimary }]}>
+              🔒 Certified Immutable Ledger
+            </Text>
           </View>
         </View>
 
-        <Text style={styles.cycleTitle}>{report.cycle.cycleTitle}</Text>
-        <Text style={styles.dateSub}>
-          {new Date(report.cycle.startDate).toLocaleDateString()} —{' '}
-          {report.cycle.closedDate
-            ? new Date(report.cycle.closedDate).toLocaleDateString()
-            : 'Archived'}
+        <Text style={[styles.cycleTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+          {report.cycle.cycleTitle}
+        </Text>
+        <Text style={[styles.dateSub, { color: colors.inkSecondary }]}>
+          {formatSafeDate(report.cycle.startDate, 'Cycle Start')} —{' '}
+          {formatSafeDate(report.cycle.closedDate, 'Archived')}
         </Text>
 
-        <View style={styles.spendBox}>
-          <Text style={styles.spendLabel}>TOTAL CYCLE SPENDING</Text>
-          <Text style={styles.spendAmount}>
-            {formatCurrency(report.cycle.totalSpending)}
+        <View
+          style={[
+            styles.spendBox,
+            { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.borderSubtle },
+          ]}
+        >
+          <Text style={[styles.spendLabel, { color: colors.inkTertiary }]}>TOTAL CYCLE SPENDING</Text>
+          <Text style={[styles.spendAmount, { color: colors.inkPrimary }]}>
+            {formatCurrency(report.cycle.totalSpending || 0)}
           </Text>
-          <Text style={styles.spendMeta}>
+          <Text style={[styles.spendMeta, { color: colors.inkSecondary }]}>
             {report.expenses.length} expenses itemized
           </Text>
         </View>
       </View>
 
       {/* Itemized Expenses (Read-Only) */}
-      <Text style={styles.sectionTitle}>Itemized Expenses ({report.expenses.length})</Text>
+      <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+        Itemized Expenses ({report.expenses.length})
+      </Text>
 
       {report.expenses.map((exp: GroupExpense) => (
-        <View key={exp.id} style={styles.expenseItem}>
+        <View
+          key={exp.id}
+          style={[
+            styles.expenseItem,
+            { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+          ]}
+        >
           <View style={styles.expenseInfo}>
-            <Text style={styles.expDesc}>{exp.description}</Text>
-            <Text style={styles.expMeta}>
-              {new Date(exp.expenseDate).toLocaleDateString()} • {exp.splitType} split
+            <Text style={[styles.expDesc, { color: colors.inkPrimary }]}>{exp.description}</Text>
+            <Text style={[styles.expMeta, { color: colors.inkSecondary }]}>
+              {formatSafeDate(exp.expenseDate, 'Recorded')} • {exp.splitType} split
             </Text>
             {exp.shopBusinessName && (
-              <Text style={styles.expShop}>🏪 {exp.shopBusinessName}</Text>
+              <Text style={[styles.expShop, { color: colors.inkTertiary }]}>
+                🏪 {exp.shopBusinessName}
+              </Text>
             )}
           </View>
-          <Text style={styles.expAmount}>{formatCurrency(exp.totalAmount)}</Text>
+          <Text style={[styles.expAmount, { color: colors.inkPrimary }]}>
+            {formatCurrency(exp.totalAmount || 0)}
+          </Text>
         </View>
       ))}
     </ScrollView>

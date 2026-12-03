@@ -17,7 +17,7 @@ type NavProp = NativeStackNavigationProp<RootStackParamList, 'Splash'>;
 
 export const SplashScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const { app, isReady } = useApp();
+  const { app, isReady, colors } = useApp();
 
   useEffect(() => {
     if (!isReady || !app) return;
@@ -46,9 +46,9 @@ export const SplashScreen: React.FC = () => {
   }, [isReady, app, navigation]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <KhataCircleLogo size={84} textSize={30} direction="column" showTagline />
-      <ActivityIndicator style={styles.spinner} color="#2563EB" />
+      <ActivityIndicator style={styles.spinner} color={colors.brandPrimary} />
     </View>
   );
 };

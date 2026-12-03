@@ -153,6 +153,8 @@ export class MemoryDatabaseAdapter implements DatabaseAdapter {
             // COALESCE(?, col_name)
             const paramVal = params[paramIdx++];
             updateData[colName] = { __coalesce: true, val: paramVal !== null ? paramVal : undefined };
+          } else if (expr.toUpperCase() === 'NULL') {
+            updateData[colName] = null;
           } else if (expr.startsWith("'") && expr.endsWith("'")) {
             updateData[colName] = expr.slice(1, -1);
           } else if (!isNaN(Number(expr))) {
@@ -244,6 +246,8 @@ export class MemoryDatabaseAdapter implements DatabaseAdapter {
 
     const tableName = match[2].toLowerCase();
     const whereClause = match[4];
+    const orderByClause = match[5];
+    const limitClause = match[6];
     const table = this.tables.get(tableName) || [];
 
     let filtered = [...table];
@@ -289,31 +293,49 @@ export class MemoryDatabaseAdapter implements DatabaseAdapter {
       }
     }
 
-    if (match[4]) {
-      const orderParts = match[4].trim().split(/\s+/);
-      const orderCol = orderParts[0]?.toLowerCase();
-      const isDesc = orderParts[1]?.toUpperCase() === 'DESC';
-      if (orderCol) {
+    if (orderByClause) {
+      const orderSpecs = orderByClause
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map(part => {
+          const tokens = part.split(/\s+/);
+          return {
+            col: (tokens[0] || '').toLowerCase(),
+            isDesc: tokens[1]?.toUpperCase() === 'DESC',
+          };
+        })
+        .filter(spec => spec.col.length > 0);
+
+      if (orderSpecs.length > 0) {
         filtered.sort((a, b) => {
-          const valA = a[orderCol];
-          const valB = b[orderCol];
-          if (valA === valB) return 0;
-          if (valA === undefined || valA === null) return 1;
-          if (valB === undefined || valB === null) return -1;
-          if (typeof valA === 'string' && typeof valB === 'string') {
-            return isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
+          for (const spec of orderSpecs) {
+            const valA = a[spec.col];
+            const valB = b[spec.col];
+            if (valA === valB) continue;
+            if (valA === undefined || valA === null) return 1;
+            if (valB === undefined || valB === null) return -1;
+            if (typeof valA === 'string' && typeof valB === 'string') {
+              const cmp = spec.isDesc ? valB.localeCompare(valA) : valA.localeCompare(valB);
+              if (cmp !== 0) return cmp;
+            } else {
+              const cmp = spec.isDesc
+                ? Number(valB) - Number(valA)
+                : Number(valA) - Number(valB);
+              if (cmp !== 0) return cmp;
+            }
           }
-          return isDesc ? (Number(valB) - Number(valA)) : (Number(valA) - Number(valB));
+          return 0;
         });
       }
     }
 
     let limit: number | undefined;
-    if (match[5]) {
-      if (match[5] === '?') {
+    if (limitClause) {
+      if (limitClause === '?') {
         limit = params[pIdx++] as number;
       } else {
-        limit = parseInt(match[5], 10);
+        limit = parseInt(limitClause, 10);
       }
     }
 

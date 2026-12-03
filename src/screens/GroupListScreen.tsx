@@ -11,10 +11,10 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
-  ActivityIndicator,
   RefreshControl,
   Platform,
   Alert,
+  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -22,11 +22,16 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useGroupsList } from '../hooks/useGroupsList';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { PrivacyAmount } from '../components/PrivacyAmount';
 import { EmptyStateView } from '../components/EmptyStateView';
 import { useApp } from '../context/AppContext';
 import { Group } from '../types/index';
 import { SlideActionCard } from '../components/SlideActionCard';
 import { ConfirmDeleteWithPinModal } from '../components/ConfirmDeleteWithPinModal';
+import { GroupListSkeleton } from '../components/LoadingSkeleton';
+import { AnimatedNumber } from '../components/AnimatedNumber';
+import { formatCurrency } from '../utils/money';
+import { useTabRevealTransition } from '../hooks/useTabRevealTransition';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
@@ -39,14 +44,36 @@ const CATEGORY_ICONS: Record<string, string> = {
   other: '✨',
 };
 
-export const GroupListScreen: React.FC = () => {
+export interface GroupListScreenProps {
+  forceSkeleton?: boolean;
+  transitionTick?: number;
+}
+
+export const GroupListScreen: React.FC<GroupListScreenProps> = ({
+  forceSkeleton = false,
+  transitionTick = 0,
+}) => {
   const navigation = useNavigation<NavProp>();
-  const { app } = useApp();
-  const { groups, isLoading, isRefreshing, reload } = useGroupsList();
+  const { app, isDarkMode, themeMode, colors, privacyMode } = useApp();
+  const {
+    groups,
+    groupSpendingMap,
+    totalActiveSpending,
+    isLoading,
+    isRefreshing,
+    reload,
+  } = useGroupsList();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 8);
 
   const [groupToDelete, setGroupToDelete] = useState<Group | null>(null);
+
+  const { showSkeleton, revealKey, contentFade } = useTabRevealTransition(
+    isLoading,
+    isRefreshing,
+    forceSkeleton,
+    transitionTick
+  );
 
   const handlePinGroup = async (group: Group) => {
     if (!app) return;
@@ -74,90 +101,176 @@ export const GroupListScreen: React.FC = () => {
   }, [groups]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
-      <FlatList
-        style={styles.flatList}
-        data={sortedGroups}
-        keyExtractor={(item) => item.id}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={reload} />}
-        contentContainerStyle={[styles.listContent, { paddingBottom: 85 + bottomInset }]}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.headerTitle}>Active Groups</Text>
-              <Text style={styles.headerSubtitle}>
-                {groups.length} {groups.length === 1 ? 'group' : 'groups'} sharing expenses
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={styles.connectLink}
-              onPress={() => navigation.navigate('JoinCircle')}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.connectLinkText}>+ Join Circle</Text>
-            </TouchableOpacity>
-          </View>
-        }
-        ListEmptyComponent={
-          isLoading && !isRefreshing ? (
-            <View style={styles.centerLoading}>
-              <ActivityIndicator size="large" color="#4F46E5" />
-            </View>
-          ) : (
-            <View style={styles.emptyContainer}>
-              <EmptyStateView
-                icon="👥"
-                title="No Active Groups"
-                description="Create a Group for flatmates, trips, or shared bills to automatically split expenses."
-                actionLabel="+ Create New Group"
-                onAction={() => navigation.navigate('CreateGroup')}
-              />
-            </View>
-          )
-        }
-        renderItem={({ item }) => {
-          const icon = CATEGORY_ICONS[item.category] || '✨';
-
-          return (
-            <SlideActionCard
-              isPinned={item.isPinned}
-              onPin={() => handlePinGroup(item)}
-              onDelete={() => setGroupToDelete(item)}
-            >
-              <TouchableOpacity
-                style={styles.groupCard}
-                onPress={() => navigation.navigate('GroupWorkspace', { groupId: item.id })}
-                activeOpacity={0.7}
-              >
-                <View style={styles.iconCircle}>
-                  <Text style={styles.icon}>{icon}</Text>
-                </View>
-
-                <View style={styles.groupInfo}>
-                  <View style={styles.groupHeaderRow}>
-                    <Text style={styles.groupTitle} numberOfLines={1}>
-                      {item.title}
+      {showSkeleton ? (
+        <GroupListSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
+      ) : (
+        <Animated.View style={[styles.flatList, { opacity: contentFade }]}>
+          <FlatList
+            style={styles.flatList}
+            data={sortedGroups}
+            keyExtractor={(item) => item.id}
+            refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={reload} />}
+            contentContainerStyle={[styles.listContent, { paddingBottom: 85 + bottomInset }]}
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
+            ListHeaderComponent={
+              <>
+                <View style={styles.header}>
+                  <View>
+                    <Text
+                      style={[
+                        styles.headerTitle,
+                        { color: colors.inkPrimary, fontFamily: 'Fraunces_700Bold' },
+                      ]}
+                    >
+                      Active Groups
+                    </Text>
+                    <Text style={[styles.headerSubtitle, { color: colors.inkTertiary }]}>
+                      <AnimatedNumber
+                        value={groups.length}
+                        duration={480}
+                        triggerKey={revealKey}
+                        style={[styles.headerSubtitle, { color: colors.inkTertiary }]}
+                      />{' '}
+                      {groups.length === 1 ? 'group' : 'groups'} sharing expenses
                     </Text>
                   </View>
-                  <Text style={styles.categorySub}>
-                    {item.category.charAt(0).toUpperCase() + item.category.slice(1)} • Active Cycle
-                  </Text>
-                  {item.description ? (
-                    <Text style={styles.groupDesc} numberOfLines={1}>
-                      {item.description}
+                  <TouchableOpacity
+                    style={[
+                      styles.connectLink,
+                      {
+                        backgroundColor: colors.brandTint,
+                        borderColor: colors.brandPrimary,
+                      },
+                    ]}
+                    onPress={() => navigation.navigate('JoinCircle')}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.connectLinkText, { color: colors.brandPrimary }]}>
+                      + Join Circle
                     </Text>
-                  ) : null}
+                  </TouchableOpacity>
                 </View>
 
-                <Text style={styles.chevron}>›</Text>
-              </TouchableOpacity>
-            </SlideActionCard>
-          );
-        }}
-      />
+                {/* Groups Summary Card (with animated numbers) */}
+                <View
+                  style={[
+                    styles.summaryCard,
+                    {
+                      backgroundColor: colors.surface1,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <View style={styles.summaryCol}>
+                    <Text style={[styles.summaryLabel, { color: colors.inkTertiary }]}>ACTIVE CIRCLES</Text>
+                    <AnimatedNumber
+                      value={groups.length}
+                      duration={520}
+                      triggerKey={revealKey}
+                      style={[styles.summaryCount, { color: colors.inkPrimary, fontFamily: 'Fraunces_700Bold' }]}
+                    />
+                  </View>
+
+                  <View style={[styles.summaryDivider, { backgroundColor: colors.borderSubtle }]} />
+
+                  <View style={styles.summaryCol}>
+                    <Text style={[styles.summaryLabel, { color: colors.inkTertiary }]}>ACTIVE CYCLE SPEND</Text>
+                    <PrivacyAmount
+                      privacyMode={privacyMode}
+                      showHint
+                      hintColor={colors.inkTertiary}
+                      style={[styles.summarySpend, { color: colors.brandPrimary, fontFamily: 'Fraunces_700Bold' }]}
+                    >
+                      <AnimatedNumber
+                        value={totalActiveSpending}
+                        formatter={(v) => formatCurrency(v)}
+                        duration={650}
+                        triggerKey={revealKey}
+                        style={[styles.summarySpend, { color: colors.brandPrimary, fontFamily: 'Fraunces_700Bold' }]}
+                      />
+                    </PrivacyAmount>
+                  </View>
+                </View>
+              </>
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <EmptyStateView
+                  icon="👥"
+                  title="No Active Groups"
+                  description="Create a Group for flatmates, trips, or shared bills to automatically split expenses."
+                  actionLabel="+ Create New Group"
+                  onAction={() => navigation.navigate('CreateGroup')}
+                />
+              </View>
+            }
+            renderItem={({ item }) => {
+              const icon = CATEGORY_ICONS[item.category] || '✨';
+              const activeSpend = groupSpendingMap[item.id] || 0;
+
+              return (
+                <SlideActionCard
+                  isPinned={item.isPinned}
+                  onPin={() => handlePinGroup(item)}
+                  onDelete={() => setGroupToDelete(item)}
+                >
+                  <TouchableOpacity
+                    style={[
+                      styles.groupCard,
+                      {
+                        backgroundColor: colors.surface1,
+                        borderColor: item.isPinned ? '#EF4444' : colors.borderSubtle,
+                      },
+                      item.isPinned && styles.groupCardPinned,
+                    ]}
+                    onPress={() => navigation.navigate('GroupWorkspace', { groupId: item.id })}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[styles.iconCircle, isDarkMode && styles.iconCircleDark]}>
+                      <Text style={styles.icon}>{icon}</Text>
+                    </View>
+
+                    <View style={styles.groupInfo}>
+                      <View style={styles.groupHeaderRow}>
+                        <Text
+                          style={[styles.groupTitle, { color: colors.inkPrimary }]}
+                          numberOfLines={1}
+                        >
+                          {item.title}
+                        </Text>
+                      </View>
+                      <Text style={styles.categorySub}>
+                        {item.category.charAt(0).toUpperCase() + item.category.slice(1)} • Active Cycle
+                      </Text>
+                      {item.description ? (
+                        <Text style={styles.groupDesc} numberOfLines={1}>
+                          {item.description}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.groupAmountCol}>
+                      <PrivacyAmount privacyMode={privacyMode} style={styles.groupSpendAmount}>
+                        <Text style={styles.groupSpendAmount}>{formatCurrency(activeSpend)}</Text>
+                      </PrivacyAmount>
+                      <Text style={styles.groupSpendLabel}>CYCLE SPEND</Text>
+                    </View>
+
+                    <Text style={styles.chevron}>›</Text>
+                  </TouchableOpacity>
+                </SlideActionCard>
+              );
+            }}
+          />
+        </Animated.View>
+      )}
 
       {/* Secure Group Deletion Confirmation Modal */}
       <ConfirmDeleteWithPinModal
@@ -169,13 +282,24 @@ export const GroupListScreen: React.FC = () => {
       />
 
       {/* Floating Create Group CTA */}
-      <View style={[styles.bottomBarContainer, { paddingBottom: bottomInset + 6 }]}>
+      <View
+        style={[
+          styles.bottomBarContainer,
+          {
+            paddingBottom: bottomInset + 6,
+            backgroundColor: colors.surface1,
+            borderTopColor: colors.borderSubtle,
+          },
+        ]}
+      >
         <TouchableOpacity
-          style={styles.createGroupBtn}
+          style={[styles.createGroupBtn, { backgroundColor: colors.brandPrimary, shadowColor: colors.brandPrimary }]}
           onPress={() => navigation.navigate('CreateGroup')}
           activeOpacity={0.85}
         >
-          <Text style={styles.createGroupBtnText}>+ CREATE NEW GROUP</Text>
+          <Text style={[styles.createGroupBtnText, { color: themeMode === 'walnut' ? colors.canvas : '#FFFFFF' }]}>
+            + CREATE NEW GROUP
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -186,6 +310,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
+  },
+  containerDark: {
+    backgroundColor: '#090D16',
+  },
+  textDark: {
+    color: '#F8FAFC',
   },
   flatList: {
     flex: 1,
@@ -205,7 +335,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
     paddingHorizontal: 2,
   },
   headerTitle: {
@@ -228,10 +358,66 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#C7D2FE',
   },
+  connectLinkDark: {
+    backgroundColor: 'rgba(99, 102, 241, 0.16)',
+    borderColor: '#4F46E5',
+  },
   connectLinkText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#4F46E5',
+  },
+  connectLinkTextDark: {
+    color: '#A5B4FC',
+  },
+  summaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  summaryCardDark: {
+    backgroundColor: '#111827',
+    borderColor: '#1E293B',
+  },
+  summaryCol: {
+    flex: 1,
+    gap: 4,
+  },
+  summaryLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    color: '#64748B',
+  },
+  summaryCount: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  summarySpend: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#4F46E5',
+  },
+  summaryDivider: {
+    width: 1,
+    height: 36,
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: 14,
+  },
+  summaryDividerDark: {
+    backgroundColor: '#1E293B',
   },
   groupCard: {
     flexDirection: 'row',
@@ -239,7 +425,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 14,
-    marginBottom: 10,
     borderWidth: 1,
     borderColor: '#F1F5F9',
     shadowColor: '#0F172A',
@@ -247,6 +432,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.04,
     shadowRadius: 4,
     elevation: 1.5,
+  },
+  groupCardPinned: {
+    borderWidth: 2,
+    borderColor: '#EF4444',
+  },
+  groupCardDark: {
+    backgroundColor: '#111827',
+    borderColor: '#1E293B',
   },
   iconCircle: {
     width: 44,
@@ -256,6 +449,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
+  },
+  iconCircleDark: {
+    backgroundColor: '#1F2937',
   },
   icon: {
     fontSize: 20,
@@ -281,6 +477,22 @@ const styles = StyleSheet.create({
   },
   groupDesc: {
     fontSize: 11.5,
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  groupAmountCol: {
+    alignItems: 'flex-end',
+    marginLeft: 8,
+  },
+  groupSpendAmount: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#4F46E5',
+  },
+  groupSpendLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.4,
     color: '#94A3B8',
     marginTop: 2,
   },

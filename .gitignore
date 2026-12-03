@@ -1,1 +1,18 @@
 node_modules
+.expo
+.env
+.env.local
+.env.*.local
+
+# Proprietary build, signing, and backend configuration (excluded from public repo)
+app.json
+eas.json
+supabase/
+src/core/KhataCircleApp.ts
+src/services/SupabaseClient.ts
+*.jks
+*.keystore
+*.p8
+*.p12
+google-services.json
+GoogleService-Info.plist

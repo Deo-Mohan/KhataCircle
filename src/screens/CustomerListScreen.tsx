@@ -16,10 +16,10 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
-  ActivityIndicator,
   RefreshControl,
   Platform,
   Alert,
+  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -28,17 +28,31 @@ import { RootStackParamList } from '../navigation/types';
 import { useCustomersList } from '../hooks/useCustomersList';
 import { formatCurrency, formatPersonalBalance } from '../utils/money';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { PrivacyAmount } from '../components/PrivacyAmount';
 import { EmptyStateView } from '../components/EmptyStateView';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 import { ArrowGaveIcon, ArrowReceivedIcon } from '../components/svg/LedgerIcons';
 import { useApp } from '../context/AppContext';
 import { Customer } from '../types/index';
 import { SlideActionCard } from '../components/SlideActionCard';
 import { ConfirmDeleteWithPinModal } from '../components/ConfirmDeleteWithPinModal';
+import { PersonalKhataSkeleton } from '../components/LoadingSkeleton';
+import { AnimatedNumber } from '../components/AnimatedNumber';
+import { useTabRevealTransition } from '../hooks/useTabRevealTransition';
+import { AvatarBadge } from '../components/AvatarBadge';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
-export const CustomerListScreen: React.FC = () => {
+export interface CustomerListScreenProps {
+  forceSkeleton?: boolean;
+  transitionTick?: number;
+}
+
+export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
+  forceSkeleton = false,
+  transitionTick = 0,
+}) => {
   const navigation = useNavigation<NavProp>();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 8);
@@ -46,8 +60,15 @@ export const CustomerListScreen: React.FC = () => {
   const { customers, totalGet, totalPay, netBalance, isLoading, isRefreshing, reload } =
     useCustomersList();
 
-  const { app } = useApp();
+  const { app, isDarkMode, themeMode, colors, privacyMode } = useApp();
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
+
+  const { showSkeleton, revealKey, contentFade } = useTabRevealTransition(
+    isLoading,
+    isRefreshing,
+    forceSkeleton,
+    transitionTick
+  );
 
   const handlePinCustomer = async (cust: Customer) => {
     if (!app) return;
@@ -94,304 +115,410 @@ export const CustomerListScreen: React.FC = () => {
   const cornerVariant = isNetReceive ? 'receive' : isNetPay ? 'pay' : 'brand';
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
-      <FlatList
-        style={styles.flatList}
-        data={filteredCustomers}
-        keyExtractor={(item) => item.id}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={reload} />}
-        contentContainerStyle={[styles.listContent, { paddingBottom: 85 + bottomInset }]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <>
-            {/* 1. HERO NET POSITION CARD */}
-            <View
-              style={[
-                styles.heroCard,
-                isNetReceive
-                  ? styles.heroCardReceive
-                  : isNetPay
-                  ? styles.heroCardPay
-                  : styles.heroCardNeutral,
-              ]}
-            >
-              {/* Corner SVG Organic Rings */}
-              <DecorativeCorner variant={cornerVariant} size={150} position="top-right" />
-
-              <View style={styles.heroContent}>
-                <View style={styles.heroTopRow}>
-                  <Text style={styles.heroLabel}>NET POSITION</Text>
-                  <View
-                    style={[
-                      styles.heroBadge,
-                      isNetReceive
-                        ? styles.heroBadgeReceive
-                        : isNetPay
-                        ? styles.heroBadgePay
-                        : styles.heroBadgeNeutral,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.heroBadgeText,
-                        isNetReceive
-                          ? styles.heroBadgeTextReceive
-                          : isNetPay
-                          ? styles.heroBadgeTextPay
-                          : styles.heroBadgeTextNeutral,
-                      ]}
-                    >
-                      {isNetReceive
-                        ? "+ YOU'LL RECEIVE"
-                        : isNetPay
-                        ? "- YOU'LL PAY"
-                        : 'ALL BALANCES SETTLED'}
-                    </Text>
-                  </View>
-                </View>
-
-                <Text
-                  style={[
-                    styles.heroAmount,
-                    isNetReceive
-                      ? styles.textReceive
-                      : isNetPay
-                      ? styles.textPay
-                      : styles.textNeutral,
-                  ]}
-                >
-                  {formatCurrency(Math.abs(netBalance))}
-                </Text>
-
-                {/* Split Summary Columns */}
-                <View style={styles.twoColumnMetrics}>
-                  <View style={styles.metricColumn}>
-                    <View style={styles.metricLabelRow}>
-                      <ArrowReceivedIcon size={14} color="#059669" />
-                      <Text style={styles.columnLabel}>YOU'LL RECEIVE</Text>
-                    </View>
-                    <Text style={[styles.columnAmount, styles.textReceive]}>
-                      {formatCurrency(totalGet)}
-                    </Text>
-                  </View>
-
-                  <View style={styles.columnDivider} />
-
-                  <View style={styles.metricColumn}>
-                    <View style={styles.metricLabelRow}>
-                      <ArrowGaveIcon size={14} color="#DC2626" />
-                      <Text style={styles.columnLabel}>YOU'LL PAY</Text>
-                    </View>
-                    <Text style={[styles.columnAmount, styles.textPay]}>
-                      {formatCurrency(totalPay)}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-
-            {/* 2. SEARCH BAR & FILTER CHIPS */}
-            <View style={styles.filterSection}>
-              <View style={styles.searchContainer}>
-                <Text style={styles.searchIcon}>🔍</Text>
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder="Search by customer name or shop..."
-                  placeholderTextColor="#94A3B8"
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  clearButtonMode="while-editing"
-                />
-              </View>
-
-              <View style={styles.chipsRow}>
-                <TouchableOpacity
-                  style={[styles.chip, filterType === 'all' && styles.chipActive]}
-                  onPress={() => setFilterType('all')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.chipText, filterType === 'all' && styles.chipTextActive]}>
-                    ALL ({customers.length})
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.chip, filterType === 'get' && styles.chipActiveGet]}
-                  onPress={() => setFilterType('get')}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      filterType === 'get' && styles.chipTextActiveGet,
-                    ]}
-                  >
-                    RECEIVE
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.chip, filterType === 'pay' && styles.chipActivePay]}
-                  onPress={() => setFilterType('pay')}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      filterType === 'pay' && styles.chipTextActivePay,
-                    ]}
-                  >
-                    PAY
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.chip, filterType === 'settled' && styles.chipActive]}
-                  onPress={() => setFilterType('settled')}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      filterType === 'settled' && styles.chipTextActive,
-                    ]}
-                  >
-                    SETTLED
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Section Heading */}
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>CUSTOMER LEDGERS</Text>
-              <Text style={styles.sectionCount}>{filteredCustomers.length} found</Text>
-            </View>
-          </>
-        }
-        ListEmptyComponent={
-          isLoading && !isRefreshing ? (
-            <View style={styles.centerLoading}>
-              <ActivityIndicator size="large" color="#4F46E5" />
-            </View>
-          ) : (
-            <View style={styles.emptyContainer}>
-              <EmptyStateView
-                icon="📖"
-                title={searchQuery ? 'No Customers Match' : 'Your Khata is Empty'}
-                description={
-                  searchQuery
-                    ? 'Try adjusting your search query or switching filter tabs.'
-                    : 'Add customers, local stores, or vendors to keep track of money given and received.'
-                }
-                actionLabel="+ Add New Customer"
-                onAction={() => navigation.navigate('AddCustomer')}
-              />
-            </View>
-          )
-        }
-        renderItem={({ item }) => {
-          const formatted = formatPersonalBalance(item.currentNetBalance);
-          const isReceive = formatted.direction === 'receive';
-          const isPay = formatted.direction === 'pay';
-
-          return (
-            <SlideActionCard
-              isPinned={item.isPinned}
-              onPin={() => handlePinCustomer(item)}
-              onDelete={() => setCustomerToDelete(item)}
-            >
-              <TouchableOpacity
-                style={styles.customerRow}
-                onPress={() => navigation.navigate('CustomerDetail', { customerId: item.id })}
-                activeOpacity={0.7}
-              >
+      {showSkeleton ? (
+        <PersonalKhataSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
+      ) : (
+        <Animated.View style={[styles.flatList, { opacity: contentFade }]}>
+          <FlatList
+            style={styles.flatList}
+            data={filteredCustomers}
+            keyExtractor={(item) => item.id}
+            refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={reload} />}
+            contentContainerStyle={[styles.listContent, { paddingBottom: 85 + bottomInset }]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
+            ListHeaderComponent={
+              <>
+                {/* 1. HERO NET POSITION CARD */}
                 <View
                   style={[
-                    styles.avatar,
-                    isReceive
-                      ? styles.avatarReceive
-                      : isPay
-                      ? styles.avatarPay
-                      : styles.avatarNeutral,
+                    styles.heroCard,
+                    isDarkMode
+                      ? {
+                          backgroundColor: isNetReceive ? '#0F241D' : isNetPay ? '#261419' : colors.surface1,
+                          borderColor: isNetReceive ? '#1E4638' : isNetPay ? '#4A2029' : colors.borderSubtle,
+                        }
+                      : isNetReceive
+                      ? styles.heroCardReceive
+                      : isNetPay
+                      ? styles.heroCardPay
+                      : styles.heroCardNeutral,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.avatarText,
-                      isReceive
-                        ? styles.textReceive
-                        : isPay
-                        ? styles.textPay
-                        : styles.textNeutral,
-                    ]}
-                  >
-                    {item.name.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
+                  {/* Corner SVG Organic Rings */}
+                  <DecorativeCorner variant={cornerVariant} size={150} position="top-right" />
 
-                <View style={styles.customerInfo}>
-                  <Text style={styles.customerName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  {item.defaultShopName ? (
-                    <Text style={styles.shopName} numberOfLines={1}>
-                      🏪 {item.defaultShopName}
-                    </Text>
-                  ) : item.phoneNumber ? (
-                    <Text style={styles.phoneText} numberOfLines={1}>
-                      📞 {item.phoneNumber}
-                    </Text>
-                  ) : (
-                    <Text style={styles.phoneText}>Personal Ledger</Text>
-                  )}
-                </View>
+                  <View style={styles.heroContent}>
+                    <View style={styles.heroTopRow}>
+                      <Text style={[styles.heroLabel, { color: colors.inkTertiary }]}>NET POSITION</Text>
+                      <View
+                        style={[
+                          styles.heroBadge,
+                          isNetReceive
+                            ? styles.heroBadgeReceive
+                            : isNetPay
+                            ? styles.heroBadgePay
+                            : styles.heroBadgeNeutral,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.heroBadgeText,
+                            isNetReceive
+                              ? styles.heroBadgeTextReceive
+                              : isNetPay
+                              ? styles.heroBadgeTextPay
+                              : styles.heroBadgeTextNeutral,
+                          ]}
+                        >
+                          {isNetReceive
+                            ? "+ YOU'LL RECEIVE"
+                            : isNetPay
+                            ? "- YOU'LL PAY"
+                            : 'ALL BALANCES SETTLED'}
+                        </Text>
+                      </View>
+                    </View>
 
-                <View style={styles.balanceCol}>
-                  <Text
-                    style={[
-                      styles.balanceAmount,
-                      isReceive
-                        ? styles.textReceive
-                        : isPay
-                        ? styles.textPay
-                        : styles.textNeutral,
-                    ]}
-                  >
-                    {formatCurrency(formatted.amountRupees)}
-                  </Text>
-                  <View
-                    style={[
-                      styles.tagDirection,
-                      isReceive
-                        ? styles.tagGet
-                        : isPay
-                        ? styles.tagPay
-                        : styles.tagSettled,
-                    ]}
-                  >
-                    <Text
+                    <PrivacyAmount
+                      privacyMode={privacyMode}
+                      showHint
+                      hintColor={colors.inkTertiary}
                       style={[
-                        styles.tagDirectionText,
-                        isReceive
+                        styles.heroAmount,
+                        { fontFamily: 'Fraunces_700Bold' },
+                        isNetReceive
                           ? styles.textReceive
-                          : isPay
+                          : isNetPay
                           ? styles.textPay
-                          : styles.textNeutral,
+                          : { color: colors.inkPrimary },
                       ]}
                     >
-                      {isReceive ? "YOU'LL GET" : isPay ? "YOU'LL PAY" : 'SETTLED'}
-                    </Text>
+                      <AnimatedNumber
+                        value={Math.abs(netBalance)}
+                        formatter={(v) => formatCurrency(v)}
+                        duration={650}
+                        triggerKey={revealKey}
+                        style={[
+                          styles.heroAmount,
+                          { fontFamily: 'Fraunces_700Bold' },
+                          isNetReceive
+                            ? styles.textReceive
+                            : isNetPay
+                            ? styles.textPay
+                            : { color: colors.inkPrimary },
+                        ]}
+                      />
+                    </PrivacyAmount>
+                    <HandDrawnUnderline
+                      width={125}
+                      height={7}
+                      color={
+                        isNetReceive
+                          ? colors.assetPrimary
+                          : isNetPay
+                          ? colors.liabilityPrimary
+                          : colors.brandPrimary
+                      }
+                      opacity={0.7}
+                      style={{ marginTop: 2, marginBottom: 8 }}
+                    />
+
+                    {/* Split Summary Columns */}
+                    <View
+                      style={[
+                        styles.twoColumnMetrics,
+                        isDarkMode && { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      ]}
+                    >
+                      <View style={styles.metricColumn}>
+                        <View style={styles.metricLabelRow}>
+                          <ArrowReceivedIcon size={14} color="#059669" />
+                          <Text style={[styles.columnLabel, { color: colors.inkTertiary }]}>YOU'LL RECEIVE</Text>
+                        </View>
+                        <PrivacyAmount
+                          privacyMode={privacyMode}
+                          style={[styles.columnAmount, styles.textReceive]}
+                        >
+                          <AnimatedNumber
+                            value={totalGet}
+                            formatter={(v) => formatCurrency(v)}
+                            duration={600}
+                            triggerKey={revealKey}
+                            style={[styles.columnAmount, styles.textReceive]}
+                          />
+                        </PrivacyAmount>
+                      </View>
+
+                      <View style={[styles.columnDivider, { backgroundColor: colors.borderSubtle }]} />
+
+                      <View style={styles.metricColumn}>
+                        <View style={styles.metricLabelRow}>
+                          <ArrowGaveIcon size={14} color="#DC2626" />
+                          <Text style={[styles.columnLabel, { color: colors.inkTertiary }]}>YOU'LL PAY</Text>
+                        </View>
+                        <PrivacyAmount
+                          privacyMode={privacyMode}
+                          style={[styles.columnAmount, styles.textPay]}
+                        >
+                          <AnimatedNumber
+                            value={totalPay}
+                            formatter={(v) => formatCurrency(v)}
+                            duration={600}
+                            triggerKey={revealKey}
+                            style={[styles.columnAmount, styles.textPay]}
+                          />
+                        </PrivacyAmount>
+                      </View>
+                    </View>
                   </View>
                 </View>
-              </TouchableOpacity>
-            </SlideActionCard>
-          );
-        }}
-      />
+
+                {/* 2. SEARCH BAR & FILTER CHIPS */}
+                <View style={styles.filterSection}>
+                  <View
+                    style={[
+                      styles.searchContainer,
+                      { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                    ]}
+                  >
+                    <Text style={styles.searchIcon}>🔍</Text>
+                    <TextInput
+                      style={[styles.searchInput, { color: colors.inkPrimary }]}
+                      placeholder="Search by customer name or shop..."
+                      placeholderTextColor={colors.inkTertiary}
+                      value={searchQuery}
+                      onChangeText={setSearchQuery}
+                      clearButtonMode="while-editing"
+                    />
+                  </View>
+
+                  <View style={styles.chipsRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.chip,
+                        { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                        filterType === 'all' && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                      ]}
+                      onPress={() => setFilterType('all')}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: colors.inkSecondary },
+                          filterType === 'all' && styles.chipTextActive,
+                        ]}
+                      >
+                        ALL (
+                        <AnimatedNumber
+                          value={customers.length}
+                          duration={450}
+                          triggerKey={revealKey}
+                          style={[
+                            styles.chipText,
+                            { color: colors.inkSecondary },
+                            filterType === 'all' && styles.chipTextActive,
+                          ]}
+                        />
+                        )
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.chip,
+                        { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                        filterType === 'get' && { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary },
+                      ]}
+                      onPress={() => setFilterType('get')}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: colors.inkSecondary },
+                          filterType === 'get' && { color: colors.assetPrimary },
+                        ]}
+                      >
+                        RECEIVE
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.chip,
+                        { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                        filterType === 'pay' && { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary },
+                      ]}
+                      onPress={() => setFilterType('pay')}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: colors.inkSecondary },
+                          filterType === 'pay' && { color: colors.liabilityPrimary },
+                        ]}
+                      >
+                        PAY
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.chip,
+                        { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                        filterType === 'settled' && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                      ]}
+                      onPress={() => setFilterType('settled')}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: colors.inkSecondary },
+                          filterType === 'settled' && styles.chipTextActive,
+                        ]}
+                      >
+                        SETTLED
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Section Heading */}
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.sectionTitle}>CUSTOMER LEDGERS</Text>
+                  <Text style={styles.sectionCount}>
+                    <AnimatedNumber
+                      value={filteredCustomers.length}
+                      duration={450}
+                      triggerKey={revealKey}
+                      style={styles.sectionCount}
+                    />{' '}
+                    found
+                  </Text>
+                </View>
+              </>
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <EmptyStateView
+                  icon="📖"
+                  showPiggyBank={!searchQuery}
+                  title={searchQuery ? 'No Customers Match' : 'Your Khata is Empty'}
+                  description={
+                    searchQuery
+                      ? 'Try adjusting your search query or switching filter tabs.'
+                      : 'Add customers, local stores, or vendors to keep track of money given and received.'
+                  }
+                  actionLabel="+ Add New Customer"
+                  onAction={() => navigation.navigate('AddCustomer')}
+                />
+              </View>
+            }
+            renderItem={({ item }) => {
+              const formatted = formatPersonalBalance(item.currentNetBalance);
+              const isReceive = formatted.direction === 'receive';
+              const isPay = formatted.direction === 'pay';
+              const amountStyle = [
+                styles.balanceAmount,
+                isReceive
+                  ? styles.textReceive
+                  : isPay
+                  ? styles.textPay
+                  : styles.textNeutral,
+              ];
+
+              return (
+                <SlideActionCard
+                  isPinned={item.isPinned}
+                  onPin={() => handlePinCustomer(item)}
+                  onDelete={() => setCustomerToDelete(item)}
+                >
+                  <TouchableOpacity
+                    style={[
+                      styles.customerRow,
+                      {
+                        backgroundColor: colors.surface1,
+                        borderColor: item.isPinned ? '#EF4444' : colors.borderSubtle,
+                      },
+                      item.isPinned && styles.customerRowPinned,
+                    ]}
+                    onPress={() => navigation.navigate('CustomerDetail', { customerId: item.id })}
+                    activeOpacity={0.7}
+                  >
+                    <AvatarBadge
+                      name={item.name}
+                      imageUrl={item.avatarUrl}
+                      size={44}
+                      borderRadius={22}
+                      isDarkMode={isDarkMode}
+                      style={{ marginRight: 12 }}
+                    />
+
+                    <View style={styles.customerInfo}>
+                      <Text style={[styles.customerName, { color: colors.inkPrimary }]} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      {item.defaultShopName ? (
+                        <Text style={styles.shopName} numberOfLines={1}>
+                          🏪 {item.defaultShopName}
+                        </Text>
+                      ) : item.phoneNumber ? (
+                        <Text style={styles.phoneText} numberOfLines={1}>
+                          📞 {item.phoneNumber}
+                        </Text>
+                      ) : (
+                        <Text style={styles.phoneText}>Personal Ledger</Text>
+                      )}
+                    </View>
+
+                    <View style={styles.balanceCol}>
+                      <PrivacyAmount privacyMode={privacyMode} style={amountStyle}>
+                        <Text style={amountStyle}>
+                          {formatCurrency(formatted.amountRupees)}
+                        </Text>
+                      </PrivacyAmount>
+                      <View
+                        style={[
+                          styles.tagDirection,
+                          isReceive
+                            ? { backgroundColor: colors.assetBg }
+                            : isPay
+                            ? { backgroundColor: colors.liabilityBg }
+                            : { backgroundColor: colors.surface2 },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.tagDirectionText,
+                            isReceive
+                              ? styles.textReceive
+                              : isPay
+                              ? styles.textPay
+                              : styles.textNeutral,
+                          ]}
+                        >
+                          {isReceive ? "YOU'LL GET" : isPay ? "YOU'LL PAY" : 'SETTLED'}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                </SlideActionCard>
+              );
+            }}
+          />
+        </Animated.View>
+      )}
 
       {/* Secure Customer Delete Confirmation Modal */}
       <ConfirmDeleteWithPinModal
@@ -403,13 +530,24 @@ export const CustomerListScreen: React.FC = () => {
       />
 
       {/* 5. FLOATING ADD CUSTOMER CTA */}
-      <View style={[styles.bottomBarContainer, { paddingBottom: bottomInset + 6 }]}>
+      <View
+        style={[
+          styles.bottomBarContainer,
+          {
+            paddingBottom: bottomInset + 6,
+            backgroundColor: colors.surface1,
+            borderTopColor: colors.borderSubtle,
+          },
+        ]}
+      >
         <TouchableOpacity
-          style={styles.addCustomerBtn}
+          style={[styles.addCustomerBtn, { backgroundColor: colors.brandPrimary, shadowColor: colors.brandPrimary }]}
           onPress={() => navigation.navigate('AddCustomer')}
           activeOpacity={0.85}
         >
-          <Text style={styles.addCustomerBtnText}>+ ADD NEW CUSTOMER</Text>
+          <Text style={[styles.addCustomerBtnText, { color: themeMode === 'walnut' ? colors.canvas : '#FFFFFF' }]}>
+            + ADD NEW CUSTOMER
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -651,7 +789,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 14,
-    marginBottom: 10,
     borderWidth: 1,
     borderColor: '#F1F5F9',
     shadowColor: '#0F172A',
@@ -659,6 +796,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.04,
     shadowRadius: 4,
     elevation: 1.5,
+  },
+  customerRowPinned: {
+    borderWidth: 2,
+    borderColor: '#EF4444',
   },
   avatar: {
     width: 44,

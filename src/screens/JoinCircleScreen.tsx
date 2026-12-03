@@ -30,7 +30,7 @@ type NavProps = NativeStackNavigationProp<RootStackParamList>;
 export const JoinCircleScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
-  const { app, isOnline } = useApp();
+  const { app, isOnline, colors } = useApp();
 
   const [code, setCode] = useState<string>(route.params?.initialCode || '');
   const [isValidating, setIsValidating] = useState<boolean>(false);
@@ -90,31 +90,33 @@ export const JoinCircleScreen: React.FC = () => {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.canvas }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={styles.title}>Join a Circle</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+            Join a Circle
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.inkSecondary }]}>
             Enter the 8-character invite code shared by the Circle owner
           </Text>
         </View>
 
-        <View style={styles.inputCard}>
-          <Text style={styles.label}>CIRCLE JOIN CODE</Text>
+        <View style={[styles.inputCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.label, { color: colors.inkTertiary }]}>CIRCLE JOIN CODE</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary }]}
             value={code}
             onChangeText={handleCodeChange}
             placeholder="XXXX-XXXX"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.inkTertiary}
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={9} // 8 chars + 1 hyphen
             keyboardType="default"
           />
-          <Text style={styles.hint}>Example: G7K4-X9P2 (case-insensitive)</Text>
+          <Text style={[styles.hint, { color: colors.inkTertiary }]}>Example: G7K4-X9P2 (case-insensitive)</Text>
         </View>
 
         {!isOnline && (

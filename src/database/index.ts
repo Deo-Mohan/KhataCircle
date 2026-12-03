@@ -3,10 +3,35 @@
  */
 
 import { DatabaseAdapter } from './DatabaseAdapter';
+import { ExpoSQLiteAdapter, ExpoSQLiteDatabase } from './ExpoSQLiteAdapter';
 import { MemoryDatabaseAdapter } from './MemoryDatabaseAdapter';
 import { CREATE_TABLES_SQL } from './schema';
 
 let defaultDatabase: DatabaseAdapter | null = null;
+
+async function openPlatformDatabase(): Promise<DatabaseAdapter> {
+  const isWebBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
+
+  // On native mobile (Android / iOS), persist directly in on-device SQLite via expo-sqlite
+  if (!isWebBrowser) {
+    try {
+      const SQLite = await import('expo-sqlite');
+      if (typeof SQLite.openDatabaseAsync === 'function') {
+        const nativeDb = await SQLite.openDatabaseAsync('khatacircle.db');
+        try {
+          await nativeDb.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+        } catch {
+          // Optional PRAGMA tuning
+        }
+        return new ExpoSQLiteAdapter(nativeDb as unknown as ExpoSQLiteDatabase);
+      }
+    } catch (err) {
+      console.warn('expo-sqlite unavailable, falling back to MemoryDatabaseAdapter:', err);
+    }
+  }
+
+  return new MemoryDatabaseAdapter();
+}
 
 export async function initializeDatabase(customAdapter?: DatabaseAdapter): Promise<DatabaseAdapter> {
   const isTest = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -15,7 +40,7 @@ export async function initializeDatabase(customAdapter?: DatabaseAdapter): Promi
     return defaultDatabase || g.__khatacircle_db;
   }
 
-  const db = customAdapter || new MemoryDatabaseAdapter();
+  const db = customAdapter || (isTest ? new MemoryDatabaseAdapter() : await openPlatformDatabase());
   await db.exec(CREATE_TABLES_SQL);
 
   // Safe additive migrations for existing tables
@@ -40,6 +65,11 @@ export async function initializeDatabase(customAdapter?: DatabaseAdapter): Promi
     // Column already exists
   }
   try {
+    await db.run(`ALTER TABLE local_profiles ADD COLUMN default_split_method TEXT DEFAULT 'equal';`);
+  } catch {
+    // Column already exists
+  }
+  try {
     await db.run(`ALTER TABLE local_profiles ADD COLUMN currency TEXT DEFAULT 'INR';`);
   } catch {
     // Column already exists
@@ -56,6 +86,11 @@ export async function initializeDatabase(customAdapter?: DatabaseAdapter): Promi
   }
   try {
     await db.run(`ALTER TABLE groups ADD COLUMN is_deleted INTEGER DEFAULT 0;`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.run(`ALTER TABLE groups ADD COLUMN cycle_budget REAL;`);
   } catch {
     // Column already exists
   }
@@ -126,6 +161,16 @@ export async function initializeDatabase(customAdapter?: DatabaseAdapter): Promi
   }
   try {
     await db.run(`ALTER TABLE customers ADD COLUMN is_pinned INTEGER DEFAULT 0;`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.run(`ALTER TABLE customers ADD COLUMN avatar_url TEXT;`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.run(`ALTER TABLE local_profiles ADD COLUMN avatar_url TEXT;`);
   } catch {
     // Column already exists
   }

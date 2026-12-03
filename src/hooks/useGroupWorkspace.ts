@@ -43,18 +43,9 @@ export function useGroupWorkspace(groupId: string) {
 
         if (activeCycle) {
           const cycleExpenses = await app.expenseRepo.getExpensesByCycle(activeCycle.id, false);
-          const rawParticipants = await app.db.all<any>(
-            'SELECT * FROM expense_participants'
+          const allParticipants = await app.expenseRepo.getParticipantsForExpenses(
+            cycleExpenses.map((e) => e.id)
           );
-          const allParticipants: ExpenseParticipant[] = rawParticipants.map((p) => ({
-            id: p.id,
-            expenseId: p.expenseId || p.expense_id,
-            profileId: p.profileId || p.profile_id,
-            allocatedShare: Number(p.allocatedShare !== undefined ? p.allocatedShare : p.allocated_share) || 0,
-            isManualOverride: p.isManualOverride !== undefined ? p.isManualOverride : p.is_manual_override === 1,
-            createdAt: p.createdAt || p.created_at || '',
-            updatedAt: p.updatedAt || p.updated_at || '',
-          }));
           if (!isMountedRef.current) return;
           setExpenses(cycleExpenses);
           setParticipants(allParticipants);

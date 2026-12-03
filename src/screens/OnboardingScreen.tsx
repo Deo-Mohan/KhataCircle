@@ -28,6 +28,9 @@ import { useApp } from '../context/AppContext';
 import { ProfileType } from '../types/index';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { KhataCircleLogo } from '../components/svg/KhataCircleLogo';
+import { CreatorBadge } from '../components/CreatorBadge';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
+import { theme } from '../utils/theme';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'Onboarding'>;
 
@@ -88,7 +91,10 @@ export const OnboardingScreen: React.FC = () => {
           </View>
 
           {/* Title & Description */}
-          <Text style={styles.title}>Welcome to KhataCircle</Text>
+          <Text style={[styles.title, { fontFamily: theme.typography.fonts.headingBold }]}>
+            Welcome to KhataCircle
+          </Text>
+          <HandDrawnUnderline width={190} height={9} style={{ marginTop: 2, marginBottom: 8 }} />
           <Text style={styles.subtitle}>
             Your personal ledger and shared expense manager.
           </Text>
@@ -178,6 +184,8 @@ export const OnboardingScreen: React.FC = () => {
               100% Local-first. No passwords or account registration required.
             </Text>
           </View>
+
+          <CreatorBadge compact />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

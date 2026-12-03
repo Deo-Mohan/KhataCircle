@@ -12,8 +12,8 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
-  ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
@@ -22,13 +22,15 @@ import { PersonalTransaction, Customer } from '../types/index';
 import { formatCurrency } from '../utils/money';
 import { EmptyStateView } from '../components/EmptyStateView';
 import { theme } from '../utils/theme';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 
 type RouteProps = RouteProp<RootStackParamList, 'CustomerRecycleBin'>;
 
 export const CustomerRecycleBinScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const { customerId } = route.params;
-  const { app } = useApp();
+  const { app, colors, isDarkMode, themeMode } = useApp();
 
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [deletedTxs, setDeletedTxs] = useState<PersonalTransaction[]>([]);
@@ -70,85 +72,112 @@ export const CustomerRecycleBinScreen: React.FC = () => {
     }
   };
 
+  const executePermanentDelete = async (txId: string) => {
+    if (!app) return;
+    setIsProcessing(true);
+    try {
+      await app.transactionRepo.deleteTransaction(txId);
+      await loadData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete transaction';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Error', msg);
+      }
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const handlePermanentDelete = (txId: string) => {
-    Alert.alert(
-      'Permanently Delete Transaction?',
-      'This action cannot be undone. The transaction will be completely erased from this device.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete Permanently',
-          style: 'destructive',
-          onPress: async () => {
-            if (!app) return;
-            setIsProcessing(true);
-            try {
-              await app.transactionRepo.deleteTransaction(txId);
-              await loadData();
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : 'Failed to delete transaction';
-              Alert.alert('Error', msg);
-            } finally {
-              setIsProcessing(false);
-            }
-          },
-        },
-      ]
-    );
+    const msg = 'This action cannot be undone. The transaction will be completely erased from this device.';
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Permanently Delete Transaction?\n\n${msg}`)) {
+        void executePermanentDelete(txId);
+      }
+      return;
+    }
+
+    Alert.alert('Permanently Delete Transaction?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete Permanently',
+        style: 'destructive',
+        onPress: () => void executePermanentDelete(txId),
+      },
+    ]);
+  };
+
+  const executeEmptyRecycleBin = async () => {
+    if (!app) return;
+    setIsProcessing(true);
+    try {
+      await app.transactionRepo.emptyCustomerRecycleBin(customerId);
+      await loadData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to empty recycle bin';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Error', msg);
+      }
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleEmptyRecycleBin = () => {
     if (deletedTxs.length === 0) return;
-    Alert.alert(
-      'Empty Recycle Bin?',
-      `Permanently delete all ${deletedTxs.length} items in this recycle bin? This cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Empty All',
-          style: 'destructive',
-          onPress: async () => {
-            if (!app) return;
-            setIsProcessing(true);
-            try {
-              await app.transactionRepo.emptyCustomerRecycleBin(customerId);
-              await loadData();
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : 'Failed to empty recycle bin';
-              Alert.alert('Error', msg);
-            } finally {
-              setIsProcessing(false);
-            }
-          },
-        },
-      ]
-    );
+    const msg = `Permanently delete all ${deletedTxs.length} items in this recycle bin? This cannot be undone.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Empty Recycle Bin?\n\n${msg}`)) {
+        void executeEmptyRecycleBin();
+      }
+      return;
+    }
+
+    Alert.alert('Empty Recycle Bin?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Empty All',
+        style: 'destructive',
+        onPress: () => void executeEmptyRecycleBin(),
+      },
+    ]);
   };
 
   if (isLoading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.headerBar}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <View style={[styles.headerBar, { backgroundColor: colors.surface1, borderBottomColor: colors.borderSubtle }]}>
         <View>
-          <Text style={styles.title}>{customer?.name || 'Customer'} • Bin</Text>
-          <Text style={styles.subTitle}>
+          <Text style={[styles.title, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+            {customer?.name || 'Customer'} • Bin
+          </Text>
+          <HandDrawnUnderline width={110} height={6} color={colors.liabilityPrimary} style={{ marginTop: 2, marginBottom: 2 }} />
+          <Text style={[styles.subTitle, { color: colors.inkSecondary }]}>
             {deletedTxs.length} deleted {deletedTxs.length === 1 ? 'item' : 'items'}
           </Text>
         </View>
         {deletedTxs.length > 0 && (
           <TouchableOpacity
-            style={styles.emptyBtn}
+            style={[
+              styles.emptyBtn,
+              { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary },
+            ]}
             onPress={handleEmptyRecycleBin}
             disabled={isProcessing}
+            activeOpacity={0.8}
           >
-            <Text style={styles.emptyBtnText}>Empty Bin</Text>
+            <Text style={[styles.emptyBtnText, { color: colors.liabilityPrimary }]}>Empty Bin</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -178,35 +207,39 @@ export const CustomerRecycleBinScreen: React.FC = () => {
             : '';
 
           return (
-            <View style={styles.card}>
+            <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
               <View style={styles.cardTop}>
                 <View>
                   <Text style={[styles.typeBadge, { color: badgeColor }]}>{typeLabel}</Text>
-                  <Text style={styles.amount}>{formatCurrency(item.amount)}</Text>
+                  <Text style={[styles.amount, { color: colors.inkPrimary }]}>{formatCurrency(item.amount)}</Text>
                 </View>
                 <View style={styles.dateCol}>
-                  <Text style={styles.metaLabel}>Deleted on</Text>
-                  <Text style={styles.dateText}>{deletedDateStr || 'Recently'}</Text>
+                  <Text style={[styles.metaLabel, { color: colors.inkTertiary }]}>Deleted on</Text>
+                  <Text style={[styles.dateText, { color: colors.inkSecondary }]}>{deletedDateStr || 'Recently'}</Text>
                 </View>
               </View>
 
-              {item.note ? <Text style={styles.noteText}>"{item.note}"</Text> : null}
+              {item.note ? (
+                <Text style={[styles.noteText, { color: colors.inkSecondary }]}>"{item.note}"</Text>
+              ) : null}
 
-              <View style={styles.cardActions}>
+              <View style={[styles.cardActions, { borderTopColor: colors.borderSubtle }]}>
                 <TouchableOpacity
-                  style={[styles.btn, styles.restoreBtn]}
+                  style={[styles.btn, styles.restoreBtn, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary }]}
                   onPress={() => handleRestore(item.id)}
                   disabled={isProcessing}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.restoreBtnText}>Restore</Text>
+                  <Text style={[styles.restoreBtnText, { color: colors.brandPrimary }]}>Restore</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.btn, styles.permDeleteBtn]}
+                  style={[styles.btn, styles.permDeleteBtn, { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary }]}
                   onPress={() => handlePermanentDelete(item.id)}
                   disabled={isProcessing}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.permDeleteBtnText}>Delete Permanently</Text>
+                  <Text style={[styles.permDeleteBtnText, { color: colors.liabilityPrimary }]}>Delete Permanently</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -248,10 +281,15 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   emptyBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     backgroundColor: '#FEE2E2',
-    borderRadius: 8,
+    borderWidth: 1.5,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 12,
+    ...theme.brutal.shadowSm,
   },
   emptyBtnText: {
     fontSize: 12,
@@ -321,15 +359,19 @@ const styles = StyleSheet.create({
   },
   btn: {
     flex: 1,
-    height: 38,
-    borderRadius: 10,
+    height: 40,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1.5,
+    ...theme.brutal.shadowSm,
   },
   restoreBtn: {
     backgroundColor: '#EEF2FF',
-    borderWidth: 1,
     borderColor: '#C7D2FE',
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 14,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 0,
   },
   restoreBtnText: {
     fontSize: 13,
@@ -338,8 +380,11 @@ const styles = StyleSheet.create({
   },
   permDeleteBtn: {
     backgroundColor: '#FEF2F2',
-    borderWidth: 1,
     borderColor: '#FECDD3',
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
   },
   permDeleteBtnText: {
     fontSize: 13,

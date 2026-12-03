@@ -142,4 +142,88 @@ describe('KhataCircle — Group Expense Split Engine', () => {
       ).toThrow('does not match expense total');
     });
   });
+
+  describe('Itemized Bill Split Method', () => {
+    it('splits line items and pro-rates GST & delivery charges proportionally', () => {
+      const res = ExpenseSplitEngine.calculateItemizedSplit({
+        items: [
+          { name: 'Pasta', amountRupees: 400, assignedProfileIds: ['user-A'] },
+          { name: 'Coffee', amountRupees: 200, assignedProfileIds: ['user-B'] },
+          { name: 'Garlic Bread', amountRupees: 200, assignedProfileIds: ['user-A', 'user-B'] },
+        ],
+        extraChargesRupees: 80, // 10% tax/delivery on ₹800 subtotal -> ₹880 grand total
+        payerProfileId: 'user-A',
+      });
+
+      // user-A subtotal: 400 + 100 = 500 (5/8 of 80 = 50 extra -> 550)
+      // user-B subtotal: 200 + 100 = 300 (3/8 of 80 = 30 extra -> 330)
+      expect(res.totalAmountRupees).toBe(880);
+      expect(res.splitType).toBe('custom');
+      expect(res.participants.find((p) => p.profileId === 'user-A')?.shareRupees).toBe(550);
+      expect(res.participants.find((p) => p.profileId === 'user-B')?.shareRupees).toBe(330);
+    });
+
+    it('handles odd paise remainders and discounts cleanly without losing a paisa', () => {
+      const res = ExpenseSplitEngine.calculateItemizedSplit({
+        items: [
+          { name: 'Pizza', amountRupees: 100, assignedProfileIds: ['user-A', 'user-B', 'user-C'] },
+        ],
+        extraChargesRupees: 17,
+        discountRupees: 7,
+        payerProfileId: 'user-A',
+      });
+
+      expect(res.totalAmountRupees).toBe(110);
+      const sumPaise = res.participants.reduce((acc, p) => acc + p.sharePaise, 0);
+      expect(sumPaise).toBe(11000);
+    });
+
+    it('rejects unassigned items', () => {
+      expect(() =>
+        ExpenseSplitEngine.calculateItemizedSplit({
+          items: [{ name: 'Fries', amountRupees: 120, assignedProfileIds: [] }],
+          payerProfileId: 'user-A',
+        })
+      ).toThrow('Assign at least one person');
+    });
+  });
+
+  describe('Shares & Adjustment Split Methods', () => {
+    it('splits proportionally by shares (1x, 2x, 1x) with exact paise balance', () => {
+      const res = ExpenseSplitEngine.calculateSharesSplit({
+        totalAmountRupees: 400,
+        participantsWithShares: [
+          { profileId: 'user-A', shares: 1 },
+          { profileId: 'user-B', shares: 2 },
+          { profileId: 'user-C', shares: 1 },
+        ],
+        payerProfileId: 'user-A',
+      });
+
+      expect(res.participants[0]?.shareRupees).toBe(100);
+      expect(res.participants[1]?.shareRupees).toBe(200);
+      expect(res.participants[2]?.shareRupees).toBe(100);
+      const sumPaise = res.participants.reduce((acc, p) => acc + p.sharePaise, 0);
+      expect(sumPaise).toBe(40000);
+    });
+
+    it('splits equally after applying ±₹ adjustments', () => {
+      const res = ExpenseSplitEngine.calculateAdjustmentSplit({
+        totalAmountRupees: 420,
+        participantsWithAdjustments: [
+          { profileId: 'user-A', adjustmentRupees: 0 },
+          { profileId: 'user-B', adjustmentRupees: 120 },
+          { profileId: 'user-C', adjustmentRupees: 0 },
+        ],
+        payerProfileId: 'user-A',
+      });
+
+      // Remaining 420 - 120 = 300 split 3 ways = 100 each; user-B gets 100 + 120 = 220
+      expect(res.participants[0]?.shareRupees).toBe(100);
+      expect(res.participants[1]?.shareRupees).toBe(220);
+      expect(res.participants[2]?.shareRupees).toBe(100);
+      const sumPaise = res.participants.reduce((acc, p) => acc + p.sharePaise, 0);
+      expect(sumPaise).toBe(42000);
+    });
+  });
 });

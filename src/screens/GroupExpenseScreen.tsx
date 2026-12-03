@@ -25,9 +25,13 @@ import { ExpenseSplitEngine, SplitCalculationResult } from '../services/ExpenseS
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { dataEventHub } from '../core/DataEventHub';
+import { FrequentNoteSuggestions } from '../components/FrequentNoteSuggestions';
+import { FrequentAmountSuggestions } from '../components/FrequentAmountSuggestions';
+import { FrequentNoteSuggestion, FrequentAmountSuggestion } from '../services/NoteSuggestionService';
 
 type RouteProps = RouteProp<RootStackParamList, 'AddGroupExpense'>;
 
@@ -44,7 +48,7 @@ export const GroupExpenseScreen: React.FC = () => {
   const navigation = useNavigation();
   const { groupId, cycleId, editExpenseId } = route.params;
   const isEditMode = Boolean(editExpenseId);
-  const { app, profile } = useApp();
+  const { app, profile, colors, isDarkMode, themeMode } = useApp();
 
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [totalAmountStr, setTotalAmountStr] = useState('');
@@ -61,6 +65,17 @@ export const GroupExpenseScreen: React.FC = () => {
   // Split-specific custom inputs
   const [percentageMap, setPercentageMap] = useState<Map<string, string>>(new Map());
   const [customAmountMap, setCustomAmountMap] = useState<Map<string, string>>(new Map());
+  const [extraSplitMode, setExtraSplitMode] = useState<'none' | 'shares' | 'adjustment'>('none');
+  const [sharesMap, setSharesMap] = useState<Map<string, string>>(new Map());
+  const [adjustmentMap, setAdjustmentMap] = useState<Map<string, string>>(new Map());
+
+  // Itemized bill split mode (saved as 'custom' splitType with pro-rated tax/delivery)
+  const [isItemizedMode, setIsItemizedMode] = useState(false);
+  const [billItems, setBillItems] = useState<
+    Array<{ id: string; name: string; amount: string; assignedMemberIds: string[] }>
+  >([]);
+  const [extraChargesStr, setExtraChargesStr] = useState('');
+  const [discountStr, setDiscountStr] = useState('');
 
   // Date picker toggle & attachments
   const [showCalendar, setShowCalendar] = useState(false);
@@ -76,6 +91,8 @@ export const GroupExpenseScreen: React.FC = () => {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [noteSuggestions, setNoteSuggestions] = useState<FrequentNoteSuggestion[]>([]);
+  const [amountSuggestions, setAmountSuggestions] = useState<FrequentAmountSuggestion[]>([]);
 
   const imageCount = attachments.filter((a) => a.mimeType.startsWith('image/')).length;
   const pdfCount = attachments.filter((a) => a.mimeType === 'application/pdf').length;
@@ -147,8 +164,14 @@ export const GroupExpenseScreen: React.FC = () => {
     async function loadInitialData() {
       if (!app) return;
       try {
-        const groupMembers = await app.groupRepo.getMembers(groupId, 'accepted');
+        const [groupMembers, frequentNotes, frequentAmounts] = await Promise.all([
+          app.groupRepo.getMembers(groupId, 'accepted'),
+          app.noteSuggestionService.getGroupNoteSuggestions(3),
+          app.noteSuggestionService.getGroupAmountSuggestions(3),
+        ]);
         setMembers(groupMembers);
+        setNoteSuggestions(frequentNotes);
+        setAmountSuggestions(frequentAmounts);
 
         if (editExpenseId) {
           // Pre-load existing expense to edit
@@ -181,6 +204,11 @@ export const GroupExpenseScreen: React.FC = () => {
             }
           }
         } else {
+          // Default split method from user profile preference
+          if (profile?.defaultSplitMethod) {
+            setSplitType(profile.defaultSplitMethod);
+          }
+
           // Default selection for new expense: Select all members
           const allIds = new Set(groupMembers.map((m) => m.userId || m.profileId || m.userEmail));
           setSelectedMemberIds(allIds);
@@ -234,6 +262,19 @@ export const GroupExpenseScreen: React.FC = () => {
   }, [customAmountMap, selectedMemberIds]);
 
   const customRemaining = Math.max(0, Math.round((parsedAmount - customAllocatedSum) * 100) / 100);
+
+  const percentageAllocatedSum = useMemo(() => {
+    let sum = 0;
+    for (const [id, valStr] of percentageMap.entries()) {
+      if (selectedMemberIds.has(id)) {
+        const val = parseFloat(valStr);
+        if (!isNaN(val) && val > 0) sum += val;
+      }
+    }
+    return Math.round(sum * 100) / 100;
+  }, [percentageMap, selectedMemberIds]);
+
+  const percentageRemaining = Math.round((100 - percentageAllocatedSum) * 100) / 100;
 
   /**
    * Enforces that in custom split method, a user cannot enter more than the total expense amount set.
@@ -289,6 +330,32 @@ export const GroupExpenseScreen: React.FC = () => {
 
   // Calculate split preview dynamically
   const splitResult: { result: SplitCalculationResult | null; error: string | null } = useMemo(() => {
+    if (isItemizedMode) {
+      if (billItems.length === 0) {
+        return { result: null, error: null };
+      }
+      const hasAnyPositive = billItems.some((item) => (parseFloat(item.amount) || 0) > 0);
+      if (!hasAnyPositive) {
+        return { result: null, error: null };
+      }
+      try {
+        const res = ExpenseSplitEngine.calculateItemizedSplit({
+          items: billItems.map((item) => ({
+            name: item.name.trim() || 'Item',
+            amountRupees: parseFloat(item.amount) || 0,
+            assignedProfileIds: item.assignedMemberIds,
+          })),
+          extraChargesRupees: parseFloat(extraChargesStr) || 0,
+          discountRupees: parseFloat(discountStr) || 0,
+          payerProfileId: payerId,
+        });
+        return { result: res, error: null };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Invalid itemized split';
+        return { result: null, error: msg };
+      }
+    }
+
     if (parsedAmount <= 0 || selectedMemberIds.size === 0) {
       return { result: null, error: null };
     }
@@ -296,6 +363,32 @@ export const GroupExpenseScreen: React.FC = () => {
     const participantIds = Array.from(selectedMemberIds);
 
     try {
+      if (extraSplitMode === 'shares') {
+        const participantsWithShares = participantIds.map((pId) => ({
+          profileId: pId,
+          shares: Math.max(0, parseFloat(sharesMap.get(pId) ?? '1') || 0),
+        }));
+        const res = ExpenseSplitEngine.calculateSharesSplit({
+          totalAmountRupees: parsedAmount,
+          participantsWithShares,
+          payerProfileId: payerId,
+        });
+        return { result: res, error: null };
+      }
+
+      if (extraSplitMode === 'adjustment') {
+        const participantsWithAdjustments = participantIds.map((pId) => ({
+          profileId: pId,
+          adjustmentRupees: parseFloat(adjustmentMap.get(pId) || '0') || 0,
+        }));
+        const res = ExpenseSplitEngine.calculateAdjustmentSplit({
+          totalAmountRupees: parsedAmount,
+          participantsWithAdjustments,
+          payerProfileId: payerId,
+        });
+        return { result: res, error: null };
+      }
+
       if (splitType === 'equal') {
         const res = ExpenseSplitEngine.calculateEqualSplit({
           totalAmountRupees: parsedAmount,
@@ -336,12 +429,35 @@ export const GroupExpenseScreen: React.FC = () => {
       const msg = err instanceof Error ? err.message : 'Invalid split calculation';
       return { result: null, error: msg };
     }
-  }, [parsedAmount, selectedMemberIds, splitType, payerId, percentageMap, customAmountMap]);
+  }, [
+    isItemizedMode,
+    billItems,
+    extraChargesStr,
+    discountStr,
+    parsedAmount,
+    selectedMemberIds,
+    splitType,
+    extraSplitMode,
+    payerId,
+    percentageMap,
+    customAmountMap,
+    sharesMap,
+    adjustmentMap,
+  ]);
+
+  const effectiveTotalAmount = isItemizedMode
+    ? splitResult.result?.totalAmountRupees || 0
+    : parsedAmount;
 
   const handleSaveExpense = async () => {
-    if (!app || !profile) return;
-    if (parsedAmount <= 0) {
-      Alert.alert('Required', 'Please enter a valid expense amount.');
+    if (!app || !profile || isSaving) return;
+    if (effectiveTotalAmount <= 0 || effectiveTotalAmount > 10_000_000) {
+      Alert.alert(
+        'Required',
+        isItemizedMode
+          ? 'Please enter valid itemized bill amounts.'
+          : 'Please enter a valid expense amount (up to ₹1,00,00,000).'
+      );
       scrollViewRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
@@ -373,12 +489,12 @@ export const GroupExpenseScreen: React.FC = () => {
         const billsDeleted = hadInitialAttachments && (deletedAttachmentIds.length > 0 || attachments.length === 0);
 
         await app.expenseRepo.updateExpense(editExpenseId, {
-          totalAmount: parsedAmount,
+          totalAmount: effectiveTotalAmount,
           description: description.trim(),
           expenseDate: expenseDate.toISOString(),
           payerProfileId: payerId,
           shopBusinessName: shopName.trim() || undefined,
-          participantProfileIds: Array.from(selectedMemberIds),
+          participantProfileIds: splitResult.result.participants.map((p) => p.profileId),
           participantsWithShares: participantShares,
           billsDeleted,
         });
@@ -408,7 +524,7 @@ export const GroupExpenseScreen: React.FC = () => {
         const { expense: newExpense } = await app.expenseRepo.createExpense({
           cycleId,
           payerProfileId: payerId,
-          totalAmount: parsedAmount,
+          totalAmount: effectiveTotalAmount,
           description: description.trim(),
           expenseDate: expenseDate.toISOString(),
           shopBusinessName: shopName.trim() || undefined,
@@ -448,8 +564,8 @@ export const GroupExpenseScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
@@ -457,24 +573,39 @@ export const GroupExpenseScreen: React.FC = () => {
   return (
     <ScrollView
       ref={scrollViewRef}
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.canvas }]}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
       <OfflineBanner />
 
-      <Text style={styles.screenTitle}>{isEditMode ? 'Edit Group Expense' : 'Add Group Expense'}</Text>
+      <Text style={[styles.screenTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+        {isEditMode ? 'Edit Group Expense' : 'Add Group Expense'}
+      </Text>
 
       {/* Amount Input */}
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Amount (₹) *</Text>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Amount (₹) *</Text>
         <TextInput
-          style={styles.amountInput}
+          style={[
+            styles.amountInput,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: colors.borderSubtle,
+              color: colors.inkPrimary,
+              fontFamily: theme.typography.fonts.headingBold,
+            },
+          ]}
           placeholder="0.00"
-          placeholderTextColor={theme.colors.light.inkTertiary}
+          placeholderTextColor={colors.inkTertiary}
           keyboardType="numeric"
           value={totalAmountStr}
           onChangeText={setTotalAmountStr}
+        />
+        <FrequentAmountSuggestions
+          suggestions={amountSuggestions}
+          currentAmountStr={totalAmountStr}
+          onSelect={(amt) => setTotalAmountStr(String(amt))}
         />
       </View>
 
@@ -499,6 +630,16 @@ export const GroupExpenseScreen: React.FC = () => {
           onChangeText={(val) => {
             setDescription(val);
             if (descriptionError && val.trim().length > 0) {
+              setDescriptionError(false);
+            }
+          }}
+        />
+        <FrequentNoteSuggestions
+          suggestions={noteSuggestions}
+          currentValue={description}
+          onSelect={(suggested) => {
+            setDescription(suggested);
+            if (descriptionError) {
               setDescriptionError(false);
             }
           }}
@@ -693,41 +834,349 @@ export const GroupExpenseScreen: React.FC = () => {
 
       {/* Split Method Tabs */}
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Split Method</Text>
-        <View style={styles.splitTypeRow}>
+        <Text style={[styles.label, { color: colors.inkPrimary }]}>Split Method</Text>
+        <View
+          style={[
+            styles.splitTypeRow,
+            { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+          ]}
+        >
           <TouchableOpacity
-            style={[styles.splitTab, splitType === 'equal' && styles.splitTabActive]}
-            onPress={() => setSplitType('equal')}
-          >
-            <Text style={[styles.splitTabText, splitType === 'equal' && styles.splitTabTextActive]}>
-              Equal (=)
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.splitTab, splitType === 'percentage' && styles.splitTabActive]}
-            onPress={() => setSplitType('percentage')}
+            style={[
+              styles.splitTab,
+              !isItemizedMode && extraSplitMode === 'none' && splitType === 'equal' && [styles.splitTabActive, { backgroundColor: colors.surface1 }],
+            ]}
+            onPress={() => {
+              setIsItemizedMode(false);
+              setExtraSplitMode('none');
+              setSplitType('equal');
+            }}
+            activeOpacity={0.75}
           >
             <Text
               style={[
                 styles.splitTabText,
-                splitType === 'percentage' && styles.splitTabTextActive,
+                { color: colors.inkSecondary },
+                !isItemizedMode && extraSplitMode === 'none' && splitType === 'equal' && { color: colors.brandPrimary, fontWeight: '700' },
               ]}
+              numberOfLines={1}
             >
-              Percentage (%)
+              Equal
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.splitTab, splitType === 'custom' && styles.splitTabActive]}
-            onPress={() => setSplitType('custom')}
+            style={[
+              styles.splitTab,
+              !isItemizedMode && extraSplitMode === 'none' && splitType === 'percentage' && [styles.splitTabActive, { backgroundColor: colors.surface1 }],
+            ]}
+            onPress={() => {
+              setIsItemizedMode(false);
+              setExtraSplitMode('none');
+              setSplitType('percentage');
+            }}
+            activeOpacity={0.75}
           >
-            <Text style={[styles.splitTabText, splitType === 'custom' && styles.splitTabTextActive]}>
-              Custom (₹)
+            <Text
+              style={[
+                styles.splitTabText,
+                { color: colors.inkSecondary },
+                !isItemizedMode && extraSplitMode === 'none' && splitType === 'percentage' && { color: colors.brandPrimary, fontWeight: '700' },
+              ]}
+              numberOfLines={1}
+            >
+              % Split
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.splitTab,
+              !isItemizedMode && extraSplitMode === 'none' && splitType === 'custom' && [styles.splitTabActive, { backgroundColor: colors.surface1 }],
+            ]}
+            onPress={() => {
+              setIsItemizedMode(false);
+              setExtraSplitMode('none');
+              setSplitType('custom');
+            }}
+            activeOpacity={0.75}
+          >
+            <Text
+              style={[
+                styles.splitTabText,
+                { color: colors.inkSecondary },
+                !isItemizedMode && extraSplitMode === 'none' && splitType === 'custom' && { color: colors.brandPrimary, fontWeight: '700' },
+              ]}
+              numberOfLines={1}
+            >
+              Custom
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.splitTab,
+              isItemizedMode && [styles.splitTabActive, { backgroundColor: colors.surface1 }],
+            ]}
+            onPress={() => {
+              setIsItemizedMode(true);
+              setExtraSplitMode('none');
+              setSplitType('custom');
+              if (billItems.length === 0) {
+                setBillItems([
+                  {
+                    id: `item_${Date.now()}`,
+                    name: '',
+                    amount: '',
+                    assignedMemberIds: Array.from(selectedMemberIds),
+                  },
+                ]);
+              }
+            }}
+            activeOpacity={0.75}
+          >
+            <Text
+              style={[
+                styles.splitTabText,
+                { color: colors.inkSecondary },
+                isItemizedMode && { color: colors.brandPrimary, fontWeight: '700' },
+              ]}
+              numberOfLines={1}
+            >
+              Itemized
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.splitTab,
+              !isItemizedMode && extraSplitMode === 'shares' && [styles.splitTabActive, { backgroundColor: colors.surface1 }],
+            ]}
+            onPress={() => {
+              setIsItemizedMode(false);
+              setExtraSplitMode('shares');
+              setSplitType('custom');
+            }}
+            activeOpacity={0.75}
+          >
+            <Text
+              style={[
+                styles.splitTabText,
+                { color: colors.inkSecondary },
+                !isItemizedMode && extraSplitMode === 'shares' && { color: colors.brandPrimary, fontWeight: '700' },
+              ]}
+              numberOfLines={1}
+            >
+              Shares (1x)
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.splitTab,
+              !isItemizedMode && extraSplitMode === 'adjustment' && [styles.splitTabActive, { backgroundColor: colors.surface1 }],
+            ]}
+            onPress={() => {
+              setIsItemizedMode(false);
+              setExtraSplitMode('adjustment');
+              setSplitType('custom');
+            }}
+            activeOpacity={0.75}
+          >
+            <Text
+              style={[
+                styles.splitTabText,
+                { color: colors.inkSecondary },
+                !isItemizedMode && extraSplitMode === 'adjustment' && { color: colors.brandPrimary, fontWeight: '700' },
+              ]}
+              numberOfLines={1}
+            >
+              Equal ± ₹
             </Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Participants Selection & Custom Split Inputs */}
+      {/* Itemized Bill Builder (Pro-rated GST / Delivery / Discount) */}
+      {isItemizedMode ? (
+        <View style={styles.inputGroup}>
+          <View style={styles.participantsHeader}>
+            <Text style={styles.label}>Bill Items & Tax Pro-Rating</Text>
+            <TouchableOpacity
+              onPress={() =>
+                setBillItems((prev) => [
+                  ...prev,
+                  {
+                    id: `item_${Date.now()}_${prev.length}`,
+                    name: '',
+                    amount: '',
+                    assignedMemberIds: members.map((m) => m.userId || m.profileId || m.userEmail),
+                  },
+                ])
+              }
+            >
+              <Text style={styles.addItemLink}>+ Add Item</Text>
+            </TouchableOpacity>
+          </View>
+
+          {billItems.map((item, idx) => (
+            <View
+              key={item.id}
+              style={[
+                styles.itemizedCard,
+                { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <View style={styles.itemizedTopRow}>
+                <TextInput
+                  style={[
+                    styles.itemizedNameInput,
+                    { color: colors.inkPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.canvas },
+                  ]}
+                  placeholder={`Item #${idx + 1} (e.g. Pasta)`}
+                  placeholderTextColor={colors.inkTertiary}
+                  value={item.name}
+                  onChangeText={(txt) =>
+                    setBillItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, name: txt } : it)))
+                  }
+                />
+                <View
+                  style={[
+                    styles.itemizedAmtWrap,
+                    { borderColor: colors.borderSubtle, backgroundColor: colors.canvas },
+                  ]}
+                >
+                  <Text style={{ color: colors.inkSecondary, fontWeight: '700', marginRight: 2 }}>₹</Text>
+                  <TextInput
+                    style={[styles.itemizedAmtInput, { color: colors.inkPrimary }]}
+                    placeholder="0"
+                    placeholderTextColor={colors.inkTertiary}
+                    keyboardType="numeric"
+                    value={item.amount}
+                    onChangeText={(val) =>
+                      setBillItems((prev) =>
+                        prev.map((it) => (it.id === item.id ? { ...it, amount: val.replace(/[^0-9.]/g, '') } : it))
+                      )
+                    }
+                  />
+                </View>
+                {billItems.length > 1 && (
+                  <TouchableOpacity
+                    style={styles.removeItemBtn}
+                    onPress={() => setBillItems((prev) => prev.filter((it) => it.id !== item.id))}
+                  >
+                    <Text style={{ color: colors.liabilityPrimary, fontWeight: '700', fontSize: 15 }}>✕</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={styles.itemizedMemberChips}>
+                {members.map((m) => {
+                  const mId = m.userId || m.profileId || m.userEmail;
+                  const isAssigned = item.assignedMemberIds.includes(mId);
+                  const shortName =
+                    m.userId === profile?.id
+                      ? 'You'
+                      : (m.displayName || m.userEmail).split(' ')[0];
+                  return (
+                    <TouchableOpacity
+                      key={mId}
+                      style={[
+                        styles.itemMemberChip,
+                        {
+                          backgroundColor: isAssigned ? colors.brandPrimary : colors.surface2,
+                          borderColor: isAssigned ? colors.brandPrimary : colors.borderSubtle,
+                        },
+                      ]}
+                      onPress={() =>
+                        setBillItems((prev) =>
+                          prev.map((it) => {
+                            if (it.id !== item.id) return it;
+                            const exists = it.assignedMemberIds.includes(mId);
+                            return {
+                              ...it,
+                              assignedMemberIds: exists
+                                ? it.assignedMemberIds.filter((id) => id !== mId)
+                                : [...it.assignedMemberIds, mId],
+                            };
+                          })
+                        )
+                      }
+                    >
+                      <Text
+                        style={[
+                          styles.itemMemberChipText,
+                          { color: isAssigned ? '#FFFFFF' : colors.inkSecondary },
+                        ]}
+                      >
+                        {isAssigned ? `✓ ${shortName}` : shortName}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
+
+          <View style={styles.itemizedExtrasRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.extraLabel, { color: colors.inkSecondary }]}>GST / Delivery / Tip (₹)</Text>
+              <TextInput
+                style={[
+                  styles.extraInput,
+                  { color: colors.inkPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.surface1 },
+                ]}
+                placeholder="0"
+                placeholderTextColor={colors.inkTertiary}
+                keyboardType="numeric"
+                value={extraChargesStr}
+                onChangeText={(v) => setExtraChargesStr(v.replace(/[^0-9.]/g, ''))}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.extraLabel, { color: colors.inkSecondary }]}>Discount (₹)</Text>
+              <TextInput
+                style={[
+                  styles.extraInput,
+                  { color: colors.inkPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.surface1 },
+                ]}
+                placeholder="0"
+                placeholderTextColor={colors.inkTertiary}
+                keyboardType="numeric"
+                value={discountStr}
+                onChangeText={(v) => setDiscountStr(v.replace(/[^0-9.]/g, ''))}
+              />
+            </View>
+          </View>
+
+          {splitResult.result && (
+            <View
+              style={[
+                styles.itemizedSummaryBox,
+                { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <View style={styles.itemizedSummaryHeader}>
+                <Text style={[styles.itemizedSummaryTitle, { color: colors.inkPrimary }]}>
+                  Pro-Rated Grand Total
+                </Text>
+                <Text style={[styles.itemizedSummaryTotal, { color: colors.brandPrimary }]}>
+                  {formatCurrency(splitResult.result.totalAmountRupees)}
+                </Text>
+              </View>
+              {splitResult.result.participants.map((p) => {
+                const m = members.find((mem) => (mem.userId || mem.profileId || mem.userEmail) === p.profileId);
+                const label =
+                  p.profileId === profile?.id ? 'You' : m?.displayName || m?.userEmail || p.profileId;
+                return (
+                  <View key={p.profileId} style={styles.itemizedShareRow}>
+                    <Text style={{ color: colors.inkSecondary, fontSize: 13 }}>{label}</Text>
+                    <Text style={{ color: colors.inkPrimary, fontSize: 13, fontWeight: '700' }}>
+                      {formatCurrency(p.shareRupees)}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      ) : (
+      /* Participants Selection & Custom Split Inputs */
       <View style={styles.inputGroup}>
         <View style={styles.participantsHeader}>
           <Text style={styles.label}>
@@ -736,32 +1185,168 @@ export const GroupExpenseScreen: React.FC = () => {
       
         </View>
 
-        {/* Live Custom Split Allocation Tracker (Enforces never exceeding total amount set) */}
-        {splitType === 'custom' && parsedAmount > 0 && (
-          <View style={styles.customSummaryBanner}>
-            <View style={styles.customSummaryTextCol}>
-              <Text style={styles.customSummaryTitle}>
-                Total Set: {formatCurrency(parsedAmount)}
-              </Text>
-              <Text style={styles.customSummarySub}>
-                Allocated: <Text style={styles.boldText}>{formatCurrency(customAllocatedSum)}</Text>
-                {customRemaining > 0 ? ` • Left: ₹${customRemaining.toFixed(2)}` : ' • Fully balanced'}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.customStatusPill,
-                customRemaining === 0 ? styles.statusPillSuccess : styles.statusPillPending,
-              ]}
-            >
-              <Text
+        {/* Live Split Validation Bar (Custom ₹ & Percentage %) */}
+        {!isItemizedMode && splitType === 'custom' && parsedAmount > 0 && (
+          <View
+            style={[
+              styles.splitValidationCard,
+              {
+                backgroundColor: customRemaining === 0 ? colors.assetBg : colors.surface1,
+                borderColor: customRemaining === 0 ? colors.assetPrimary : colors.borderSubtle,
+              },
+            ]}
+          >
+            <View style={styles.customSummaryBannerRow}>
+              <View style={styles.customSummaryTextCol}>
+                <Text
+                  style={[
+                    styles.customSummaryTitle,
+                    { color: customRemaining === 0 ? colors.assetPrimary : colors.inkPrimary },
+                  ]}
+                >
+                  {formatCurrency(customAllocatedSum)} / {formatCurrency(parsedAmount)} assigned
+                </Text>
+                <Text style={[styles.customSummarySub, { color: colors.inkSecondary }]}>
+                  {customRemaining > 0
+                    ? `Remaining to assign: ${formatCurrency(customRemaining)}`
+                    : 'All ₹ allocated evenly & balanced'}
+                </Text>
+              </View>
+              <View
                 style={[
-                  styles.statusPillText,
-                  customRemaining === 0 ? styles.statusPillTextSuccess : styles.statusPillTextPending,
+                  styles.customStatusPill,
+                  {
+                    backgroundColor: customRemaining === 0 ? colors.assetBg : colors.brandTint,
+                    borderColor: customRemaining === 0 ? colors.assetPrimary : colors.brandPrimary,
+                    borderWidth: 1,
+                  },
                 ]}
               >
-                {customRemaining === 0 ? '✓ Balanced' : `₹${customRemaining.toFixed(0)} Left`}
-              </Text>
+                <Text
+                  style={[
+                    styles.statusPillText,
+                    { color: customRemaining === 0 ? colors.assetPrimary : colors.brandPrimary },
+                  ]}
+                >
+                  {customRemaining === 0 ? '✓ Balanced' : `₹${customRemaining.toFixed(0)} Left`}
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.splitProgressTrack, { backgroundColor: colors.surface2 }]}>
+              <View
+                style={[
+                  styles.splitProgressFill,
+                  {
+                    width: `${Math.min(100, Math.max(0, (customAllocatedSum / parsedAmount) * 100))}%`,
+                    backgroundColor: customRemaining === 0 ? colors.assetPrimary : colors.brandPrimary,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+        )}
+
+        {!isItemizedMode && splitType === 'percentage' && (
+          <View
+            style={[
+              styles.splitValidationCard,
+              {
+                backgroundColor:
+                  Math.abs(percentageRemaining) < 0.01
+                    ? colors.assetBg
+                    : percentageRemaining < 0
+                      ? colors.liabilityBg
+                      : colors.surface1,
+                borderColor:
+                  Math.abs(percentageRemaining) < 0.01
+                    ? colors.assetPrimary
+                    : percentageRemaining < 0
+                      ? colors.liabilityPrimary
+                      : colors.borderSubtle,
+              },
+            ]}
+          >
+            <View style={styles.customSummaryBannerRow}>
+              <View style={styles.customSummaryTextCol}>
+                <Text
+                  style={[
+                    styles.customSummaryTitle,
+                    {
+                      color:
+                        Math.abs(percentageRemaining) < 0.01
+                          ? colors.assetPrimary
+                          : percentageRemaining < 0
+                            ? colors.liabilityPrimary
+                            : colors.inkPrimary,
+                    },
+                  ]}
+                >
+                  {percentageAllocatedSum}% / 100% assigned
+                </Text>
+                <Text style={[styles.customSummarySub, { color: colors.inkSecondary }]}>
+                  {Math.abs(percentageRemaining) < 0.01
+                    ? '100% split balanced'
+                    : percentageRemaining > 0
+                      ? `${percentageRemaining}% remaining to assign`
+                      : `Over by ${Math.abs(percentageRemaining)}%`}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.customStatusPill,
+                  {
+                    backgroundColor:
+                      Math.abs(percentageRemaining) < 0.01
+                        ? colors.assetBg
+                        : percentageRemaining < 0
+                          ? colors.liabilityBg
+                          : colors.brandTint,
+                    borderColor:
+                      Math.abs(percentageRemaining) < 0.01
+                        ? colors.assetPrimary
+                        : percentageRemaining < 0
+                          ? colors.liabilityPrimary
+                          : colors.brandPrimary,
+                    borderWidth: 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusPillText,
+                    {
+                      color:
+                        Math.abs(percentageRemaining) < 0.01
+                          ? colors.assetPrimary
+                          : percentageRemaining < 0
+                            ? colors.liabilityPrimary
+                            : colors.brandPrimary,
+                    },
+                  ]}
+                >
+                  {Math.abs(percentageRemaining) < 0.01
+                    ? '✓ 100%'
+                    : percentageRemaining > 0
+                      ? `${percentageRemaining}% Left`
+                      : `+${Math.abs(percentageRemaining)}% Over`}
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.splitProgressTrack, { backgroundColor: colors.surface2 }]}>
+              <View
+                style={[
+                  styles.splitProgressFill,
+                  {
+                    width: `${Math.min(100, Math.max(0, percentageAllocatedSum))}%`,
+                    backgroundColor:
+                      Math.abs(percentageRemaining) < 0.01
+                        ? colors.assetPrimary
+                        : percentageRemaining < 0
+                          ? colors.liabilityPrimary
+                          : colors.brandPrimary,
+                  },
+                ]}
+              />
             </View>
           </View>
         )}
@@ -797,7 +1382,7 @@ export const GroupExpenseScreen: React.FC = () => {
                 </TouchableOpacity>
 
                 {/* Percentage Input */}
-                {isChecked && splitType === 'percentage' && (
+                {isChecked && extraSplitMode === 'none' && splitType === 'percentage' && (
                   <View style={styles.customInputContainer}>
                     <TextInput
                       style={styles.smallInput}
@@ -815,7 +1400,7 @@ export const GroupExpenseScreen: React.FC = () => {
                 )}
 
                 {/* Custom Amount Input (Capped to never exceed total amount set) */}
-                {isChecked && splitType === 'custom' && (
+                {isChecked && extraSplitMode === 'none' && splitType === 'custom' && (
                   <View style={styles.customInputContainer}>
                     <Text style={styles.inputPrefix}>₹</Text>
                     <TextInput
@@ -827,11 +1412,48 @@ export const GroupExpenseScreen: React.FC = () => {
                     />
                   </View>
                 )}
+
+                {/* Shares / Multiplier Input (1x, 2x, 3x) */}
+                {isChecked && extraSplitMode === 'shares' && (
+                  <View style={styles.customInputContainer}>
+                    <TextInput
+                      style={styles.smallInput}
+                      placeholder="1"
+                      keyboardType="numeric"
+                      value={sharesMap.get(mId) ?? '1'}
+                      onChangeText={(val) => {
+                        const next = new Map(sharesMap);
+                        next.set(mId, val.replace(/[^0-9.]/g, ''));
+                        setSharesMap(next);
+                      }}
+                    />
+                    <Text style={styles.inputSuffix}>x</Text>
+                  </View>
+                )}
+
+                {/* Equal + Adjustment Input (Equal ± ₹) */}
+                {isChecked && extraSplitMode === 'adjustment' && (
+                  <View style={styles.customInputContainer}>
+                    <Text style={styles.inputPrefix}>±₹</Text>
+                    <TextInput
+                      style={styles.smallInput}
+                      placeholder="0"
+                      keyboardType="numbers-and-punctuation"
+                      value={adjustmentMap.get(mId) || ''}
+                      onChangeText={(val) => {
+                        const next = new Map(adjustmentMap);
+                        next.set(mId, val.replace(/[^0-9.-]/g, ''));
+                        setAdjustmentMap(next);
+                      }}
+                    />
+                  </View>
+                )}
               </View>
             );
           })}
         </View>
       </View>
+      )}
 
       {/* Split Calculation Status & Preview */}
       {splitResult.error ? (
@@ -1025,6 +1647,30 @@ const styles = StyleSheet.create({
   boldText: {
     fontWeight: '800',
   },
+  splitValidationCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+    gap: 8,
+  },
+  customSummaryBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  splitProgressTrack: {
+    height: 5,
+    borderRadius: 999,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  splitProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
   customSummaryBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1146,21 +1792,33 @@ const styles = StyleSheet.create({
   },
   splitTypeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     backgroundColor: theme.colors.light.surface2,
-    borderRadius: theme.radius.md,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.light.borderSubtle,
     padding: 4,
+    gap: 4,
   },
   splitTab: {
-    flex: 1,
-    paddingVertical: 8,
+    minWidth: '31%',
+    flexGrow: 1,
+    height: 36,
     alignItems: 'center',
-    borderRadius: theme.radius.sm,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    borderRadius: 9,
   },
   splitTabActive: {
     backgroundColor: theme.colors.light.surface1,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
   },
   splitTabText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
     color: theme.colors.light.inkSecondary,
   },
@@ -1451,5 +2109,111 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#EF4444',
     fontWeight: '700',
+  },
+  addItemLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: theme.colors.light.brandPrimary,
+  },
+  itemizedCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 10,
+    overflow: 'hidden',
+  },
+  itemizedTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+    width: '100%',
+  },
+  itemizedNameInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 40,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    fontSize: 14,
+  },
+  itemizedAmtWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: 92,
+    flexShrink: 0,
+    height: 40,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+  },
+  itemizedAmtInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  removeItemBtn: {
+    padding: 6,
+  },
+  itemizedMemberChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  itemMemberChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  itemMemberChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  itemizedExtrasRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  extraLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  extraInput: {
+    height: 40,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  itemizedSummaryBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    gap: 6,
+  },
+  itemizedSummaryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  itemizedSummaryTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  itemizedSummaryTotal: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  itemizedShareRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
 });

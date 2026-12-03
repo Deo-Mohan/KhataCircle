@@ -69,6 +69,7 @@ export class GroupRepository {
     creatorDisplayName?: string;
     originDeviceId?: string;
     openJoinEnabled?: boolean;
+    cycleBudget?: number;
   }): Promise<{ group: Group; initialCycle: ExpenseCycle; initialToken?: CircleJoinToken }> {
     const now = new Date().toISOString();
     const groupId = generateUUID();
@@ -83,6 +84,7 @@ export class GroupRepository {
       creatorProfileId: data.creatorProfileId,
       activeCycleId: cycleId,
       openJoinEnabled: data.openJoinEnabled ?? false,
+      cycleBudget: data.cycleBudget && data.cycleBudget > 0 ? data.cycleBudget : undefined,
       version: 1,
       syncStatus: 'pending',
       originDeviceId: data.originDeviceId,
@@ -125,8 +127,8 @@ export class GroupRepository {
     await this.db.transaction(async (adapter) => {
       // 1. Insert Group
       await adapter.run(
-        `INSERT INTO groups (id, title, category, description, image_url, creator_profile_id, active_cycle_id, open_join_enabled, version, sync_status, origin_device_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO groups (id, title, category, description, image_url, creator_profile_id, active_cycle_id, open_join_enabled, cycle_budget, version, sync_status, origin_device_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           group.id,
           group.title,
@@ -136,6 +138,7 @@ export class GroupRepository {
           group.creatorProfileId,
           group.activeCycleId || null,
           group.openJoinEnabled ? 1 : 0,
+          group.cycleBudget ?? null,
           group.version,
           group.syncStatus,
           group.originDeviceId || null,
@@ -251,6 +254,7 @@ export class GroupRepository {
       creatorProfileId: r.creator_profile_id,
       activeCycleId: r.active_cycle_id,
       openJoinEnabled: (r as any).open_join_enabled === 1,
+      cycleBudget: (r as any).cycle_budget ?? undefined,
       isPinned: (r as any).is_pinned === 1,
       pinnedAt: (r as any).pinned_at,
       version: r.version,
@@ -288,6 +292,7 @@ export class GroupRepository {
       creatorProfileId: r.creator_profile_id,
       activeCycleId: r.active_cycle_id,
       openJoinEnabled: (r as any).open_join_enabled === 1,
+      cycleBudget: (r as any).cycle_budget ?? undefined,
       isPinned: (r as any).is_pinned === 1,
       pinnedAt: (r as any).pinned_at,
       version: r.version,
@@ -296,6 +301,15 @@ export class GroupRepository {
       createdAt: r.created_at,
       updatedAt: r.updated_at
     };
+  }
+
+  async updateGroupBudget(groupId: string, cycleBudget?: number): Promise<void> {
+    const now = new Date().toISOString();
+    const sanitized = cycleBudget && cycleBudget > 0 ? cycleBudget : null;
+    await this.db.run(
+      `UPDATE groups SET cycle_budget = ?, updated_at = ?, sync_status = 'pending' WHERE id = ?`,
+      [sanitized, now, groupId]
+    );
   }
 
   /**
@@ -435,6 +449,41 @@ export class GroupRepository {
       createdAt: r.created_at,
       updatedAt: r.updated_at
     };
+  }
+
+  async getGroupCycles(groupId: string): Promise<ExpenseCycle[]> {
+    const rows = await this.db.all<{
+      id: string;
+      group_id: string;
+      cycle_number: number;
+      cycle_title: string;
+      start_date: string;
+      closed_date?: string;
+      status: string;
+      total_spending: number;
+      settlement_snapshot?: string;
+      sync_status: SyncStatus;
+      created_at: string;
+      updated_at: string;
+    }>(
+      `SELECT * FROM expense_cycles WHERE group_id = ? ORDER BY cycle_number DESC`,
+      [groupId]
+    );
+
+    return rows.map((r) => ({
+      id: r.id,
+      groupId: r.group_id,
+      cycleNumber: r.cycle_number,
+      cycleTitle: r.cycle_title,
+      startDate: r.start_date,
+      closedDate: r.closed_date,
+      status: r.status as ExpenseCycle['status'],
+      totalSpending: r.total_spending,
+      settlementSnapshot: r.settlement_snapshot,
+      syncStatus: r.sync_status,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
   }
 
   // --- Member Management ---

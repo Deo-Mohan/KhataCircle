@@ -3,6 +3,8 @@ import { ExpoSecureStoreAdapter } from '../src/services/native/ExpoSecureStoreAd
 import { ExpoLocalAuthAdapter } from '../src/services/native/ExpoLocalAuthAdapter';
 import { NetInfoConnectivityAdapter, NetInfoState } from '../src/services/native/NetInfoConnectivityAdapter';
 import { ConnectivityService } from '../src/services/ConnectivityService';
+import { ExpoSQLiteAdapter, ExpoSQLiteDatabase } from '../src/database/ExpoSQLiteAdapter';
+import { MemoryDatabaseAdapter } from '../src/database/MemoryDatabaseAdapter';
 
 describe('KhataCircle — Native Device Hardware Adapters', () => {
   it('bridges with Expo SecureStore without plaintext leaks', async () => {
@@ -68,6 +70,48 @@ describe('KhataCircle — Native Device Hardware Adapters', () => {
     expect(connectivityService.getStatusLabel()).toBe('Synced');
 
     adapter.destroy();
+  });
+
+  it('ExpoSQLiteAdapter normalizes undefined params and supports nested transactions returning results', async () => {
+    const runAsync = vi.fn(async () => ({ changes: 1, lastInsertRowId: 1 }));
+    let txCount = 0;
+    const mockDb: ExpoSQLiteDatabase = {
+      execAsync: vi.fn(async () => {}),
+      runAsync,
+      getFirstAsync: vi.fn(async () => null),
+      getAllAsync: vi.fn(async () => []),
+      withTransactionAsync: vi.fn(async (task: () => Promise<void>) => {
+        txCount++;
+        await task();
+      }),
+      closeAsync: vi.fn(async () => {}),
+    };
+
+    const adapter = new ExpoSQLiteAdapter(mockDb);
+    const txResult = await adapter.transaction(async (outer) => {
+      await outer.run('INSERT INTO customers (id, notes) VALUES (?, ?)', ['c1', undefined]);
+      const innerResult = await outer.transaction(async () => 'nested-ok');
+      return `outer-${innerResult}`;
+    });
+
+    expect(txCount).toBe(1);
+    expect(txResult).toBe('outer-nested-ok');
+    expect(runAsync).toHaveBeenCalledWith('INSERT INTO customers (id, notes) VALUES (?, ?)', 'c1', null);
+  });
+
+  it('MemoryDatabaseAdapter handles multi-column ORDER BY, LIMIT, and SET NULL properly', async () => {
+    const db = new MemoryDatabaseAdapter();
+    await db.exec('CREATE TABLE items (id TEXT PRIMARY KEY, pinned INTEGER, name TEXT, note TEXT)');
+    await db.run('INSERT INTO items (id, pinned, name, note) VALUES (?, ?, ?, ?)', ['1', 0, 'Zebra', 'n1']);
+    await db.run('INSERT INTO items (id, pinned, name, note) VALUES (?, ?, ?, ?)', ['2', 1, 'Beta', 'n2']);
+    await db.run('INSERT INTO items (id, pinned, name, note) VALUES (?, ?, ?, ?)', ['3', 1, 'Alpha', 'n3']);
+
+    await db.run('UPDATE items SET note = NULL WHERE id = ?', ['2']);
+    const updated = await db.get<{ note: string | null }>('SELECT * FROM items WHERE id = ?', ['2']);
+    expect(updated?.note).toBeNull();
+
+    const ordered = await db.all<{ id: string }>('SELECT * FROM items ORDER BY pinned DESC, name ASC LIMIT 2');
+    expect(ordered.map((r) => r.id)).toEqual(['3', '2']);
   });
 });
 

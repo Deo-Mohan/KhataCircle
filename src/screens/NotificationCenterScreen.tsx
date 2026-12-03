@@ -22,12 +22,13 @@ import { AppNotification } from '../types/index';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { EmptyStateView } from '../components/EmptyStateView';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'NotificationCenter'>;
 
 export const NotificationCenterScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const { app, profile, refreshNotifications } = useApp();
+  const { app, profile, refreshNotifications, colors, isDarkMode, themeMode } = useApp();
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -173,25 +174,27 @@ export const NotificationCenterScreen: React.FC = () => {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
-      <View style={styles.headerRow}>
+      <View style={[styles.headerRow, { backgroundColor: colors.surface1, borderBottomColor: colors.borderSubtle }]}>
         <View>
-          <Text style={styles.headerTitle}>Notifications</Text>
-          <Text style={styles.headerSub}>
+          <Text style={[styles.headerTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+            Notifications
+          </Text>
+          <Text style={[styles.headerSub, { color: colors.inkSecondary }]}>
             {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
           </Text>
         </View>
         {unreadCount > 0 && (
           <TouchableOpacity onPress={handleMarkAllRead}>
-            <Text style={styles.markReadText}>Mark all as read</Text>
+            <Text style={[styles.markReadText, { color: colors.brandPrimary }]}>Mark all as read</Text>
           </TouchableOpacity>
         )}
       </View>
 
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} size="large" color={theme.colors.light.brandPrimary} />
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       ) : notifications.length === 0 ? (
         <EmptyStateView
           icon="🔔"
@@ -209,11 +212,16 @@ export const NotificationCenterScreen: React.FC = () => {
             const isGroupInvite = item.type === 'group_invitation';
 
             return (
-              <View style={[styles.card, !item.isRead && styles.cardUnread]}>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.surface1, borderColor: !item.isRead ? colors.brandPrimary : colors.borderSubtle },
+                ]}
+              >
                 <View style={styles.cardHeader}>
-                  {!item.isRead && <View style={styles.unreadDot} />}
-                  <Text style={styles.notifTitle}>{item.title}</Text>
-                  <Text style={styles.timeText}>
+                  {!item.isRead && <View style={[styles.unreadDot, { backgroundColor: colors.brandPrimary }]} />}
+                  <Text style={[styles.notifTitle, { color: colors.inkPrimary }]}>{item.title}</Text>
+                  <Text style={[styles.timeText, { color: colors.inkTertiary }]}>
                     {new Date(item.createdAt).toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',
@@ -221,7 +229,7 @@ export const NotificationCenterScreen: React.FC = () => {
                   </Text>
                 </View>
 
-                <Text style={styles.notifMessage}>{item.message}</Text>
+                <Text style={[styles.notifMessage, { color: colors.inkSecondary }]}>{item.message}</Text>
 
                 {/* Direct Action Buttons */}
                 <View style={styles.actionRow}>

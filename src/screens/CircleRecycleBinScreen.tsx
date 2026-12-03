@@ -12,8 +12,8 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
-  ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
@@ -22,13 +22,15 @@ import { GroupExpense, Group } from '../types/index';
 import { formatCurrency } from '../utils/money';
 import { EmptyStateView } from '../components/EmptyStateView';
 import { theme } from '../utils/theme';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 
 type RouteProps = RouteProp<RootStackParamList, 'CircleRecycleBin'>;
 
 export const CircleRecycleBinScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const { groupId } = route.params;
-  const { app } = useApp();
+  const { app, colors, isDarkMode, themeMode } = useApp();
 
   const [group, setGroup] = useState<Group | null>(null);
   const [deletedExpenses, setDeletedExpenses] = useState<GroupExpense[]>([]);
@@ -70,85 +72,112 @@ export const CircleRecycleBinScreen: React.FC = () => {
     }
   };
 
+  const executePermanentDelete = async (expenseId: string) => {
+    if (!app) return;
+    setIsProcessing(true);
+    try {
+      await app.expenseRepo.permanentDeleteExpense(expenseId);
+      await loadData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete expense';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Error', msg);
+      }
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const handlePermanentDelete = (expenseId: string) => {
-    Alert.alert(
-      'Permanently Delete Expense?',
-      'This action cannot be undone. All participant records will be permanently removed.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete Permanently',
-          style: 'destructive',
-          onPress: async () => {
-            if (!app) return;
-            setIsProcessing(true);
-            try {
-              await app.expenseRepo.permanentDeleteExpense(expenseId);
-              await loadData();
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : 'Failed to delete expense';
-              Alert.alert('Error', msg);
-            } finally {
-              setIsProcessing(false);
-            }
-          },
-        },
-      ]
-    );
+    const msg = 'This action cannot be undone. All participant records will be permanently removed.';
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Permanently Delete Expense?\n\n${msg}`)) {
+        void executePermanentDelete(expenseId);
+      }
+      return;
+    }
+
+    Alert.alert('Permanently Delete Expense?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete Permanently',
+        style: 'destructive',
+        onPress: () => void executePermanentDelete(expenseId),
+      },
+    ]);
+  };
+
+  const executeEmptyBin = async () => {
+    if (!app) return;
+    setIsProcessing(true);
+    try {
+      await app.expenseRepo.emptyCircleRecycleBin(groupId);
+      await loadData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to empty bin';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Error', msg);
+      }
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleEmptyBin = () => {
     if (deletedExpenses.length === 0) return;
-    Alert.alert(
-      'Empty Circle Recycle Bin?',
-      `Permanently delete all ${deletedExpenses.length} items? This cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Empty All',
-          style: 'destructive',
-          onPress: async () => {
-            if (!app) return;
-            setIsProcessing(true);
-            try {
-              await app.expenseRepo.emptyCircleRecycleBin(groupId);
-              await loadData();
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : 'Failed to empty bin';
-              Alert.alert('Error', msg);
-            } finally {
-              setIsProcessing(false);
-            }
-          },
-        },
-      ]
-    );
+    const msg = `Permanently delete all ${deletedExpenses.length} items? This cannot be undone.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Empty Circle Bin?\n\n${msg}`)) {
+        void executeEmptyBin();
+      }
+      return;
+    }
+
+    Alert.alert('Empty Circle Bin?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Empty All',
+        style: 'destructive',
+        onPress: () => void executeEmptyBin(),
+      },
+    ]);
   };
 
   if (isLoading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.headerBar}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <View style={[styles.headerBar, { backgroundColor: colors.surface1, borderBottomColor: colors.borderSubtle }]}>
         <View>
-          <Text style={styles.title}>{group?.title || 'Circle'} • Recycle Bin</Text>
-          <Text style={styles.subTitle}>
+          <Text style={[styles.title, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+            {group?.title || 'Circle'} • Bin
+          </Text>
+          <HandDrawnUnderline width={110} height={6} color={colors.liabilityPrimary} style={{ marginTop: 2, marginBottom: 2 }} />
+          <Text style={[styles.subTitle, { color: colors.inkSecondary }]}>
             {deletedExpenses.length} deleted {deletedExpenses.length === 1 ? 'expense' : 'expenses'}
           </Text>
         </View>
         {deletedExpenses.length > 0 && (
           <TouchableOpacity
-            style={styles.emptyBtn}
+            style={[
+              styles.emptyBtn,
+              { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary },
+            ]}
             onPress={handleEmptyBin}
             disabled={isProcessing}
+            activeOpacity={0.8}
           >
-            <Text style={styles.emptyBtnText}>Empty Bin</Text>
+            <Text style={[styles.emptyBtnText, { color: colors.liabilityPrimary }]}>Empty Bin</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -160,7 +189,7 @@ export const CircleRecycleBinScreen: React.FC = () => {
         ListEmptyComponent={
           <EmptyStateView
             icon="🗑️"
-            title="Recycle Bin is Empty"
+            title="Bin is Empty"
             description="Deleted Circle expenses will appear here for safe restoration or permanent removal."
           />
         }
@@ -175,33 +204,51 @@ export const CircleRecycleBinScreen: React.FC = () => {
             : '';
 
           return (
-            <View style={styles.card}>
+            <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
               <View style={styles.cardTop}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.expTitle}>{item.description}</Text>
-                  <Text style={styles.categoryBadge}>{item.category || 'Other'}</Text>
+                <View style={{ flex: 1, alignItems: 'flex-start', marginRight: 8 }}>
+                  <Text style={[styles.expTitle, { color: colors.inkPrimary }]}>{item.description}</Text>
+                  <View
+                    style={{
+                      backgroundColor: colors.surface2,
+                      borderColor: colors.borderSubtle,
+                      borderWidth: 1,
+                      borderRadius: 6,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2,
+                      marginTop: 4,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: colors.inkSecondary }}>
+                      {item.category || 'Other'}
+                    </Text>
+                  </View>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.amount}>{formatCurrency(item.totalAmount)}</Text>
-                  <Text style={styles.deletedDate}>Deleted {dateStr || 'recently'}</Text>
+                  <Text style={[styles.amount, { color: colors.inkPrimary }]}>{formatCurrency(item.totalAmount)}</Text>
+                  <Text style={[styles.deletedDate, { color: colors.inkTertiary }]}>
+                    Deleted {dateStr || 'recently'}
+                  </Text>
                 </View>
               </View>
 
-              <View style={styles.cardActions}>
+              <View style={[styles.cardActions, { borderTopColor: colors.borderSubtle }]}>
                 <TouchableOpacity
-                  style={[styles.btn, styles.restoreBtn]}
+                  style={[styles.btn, styles.restoreBtn, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary }]}
                   onPress={() => handleRestore(item.id)}
                   disabled={isProcessing}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.restoreBtnText}>Restore</Text>
+                  <Text style={[styles.restoreBtnText, { color: colors.brandPrimary }]}>Restore</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.btn, styles.permDeleteBtn]}
+                  style={[styles.btn, styles.permDeleteBtn, { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary }]}
                   onPress={() => handlePermanentDelete(item.id)}
                   disabled={isProcessing}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.permDeleteBtnText}>Delete Permanently</Text>
+                  <Text style={[styles.permDeleteBtnText, { color: colors.liabilityPrimary }]}>Delete Permanently</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -243,10 +290,15 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   emptyBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     backgroundColor: '#FEE2E2',
-    borderRadius: 8,
+    borderWidth: 1.5,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 12,
+    ...theme.brutal.shadowSm,
   },
   emptyBtnText: {
     fontSize: 12,
@@ -306,15 +358,19 @@ const styles = StyleSheet.create({
   },
   btn: {
     flex: 1,
-    height: 38,
-    borderRadius: 10,
+    height: 40,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1.5,
+    ...theme.brutal.shadowSm,
   },
   restoreBtn: {
     backgroundColor: '#EEF2FF',
-    borderWidth: 1,
     borderColor: '#C7D2FE',
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 14,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 0,
   },
   restoreBtnText: {
     fontSize: 13,
@@ -323,8 +379,11 @@ const styles = StyleSheet.create({
   },
   permDeleteBtn: {
     backgroundColor: '#FEF2F2',
-    borderWidth: 1,
     borderColor: '#FECDD3',
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
   },
   permDeleteBtnText: {
     fontSize: 13,

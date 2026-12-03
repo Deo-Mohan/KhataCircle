@@ -1,88 +1,91 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <!-- Background Gradient -->
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0F172A" />
       <stop offset="50%" stop-color="#1E1B4B" />
       <stop offset="100%" stop-color="#090D16" />
     </linearGradient>
-
-    <!-- Brand Vibrant Gradient -->
-    <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#818CF8" />
-      <stop offset="45%" stop-color="#4F46E5" />
-      <stop offset="100%" stop-color="#10B981" />
-    </linearGradient>
-
-    <!-- Emerald Asset Gradient -->
-    <linearGradient id="emeraldGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#34D399" />
-    </linearGradient>
-
-    <!-- Coral Highlight Gradient -->
-    <linearGradient id="coralGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F43F5E" />
-      <stop offset="100%" stop-color="#FB7185" />
-    </linearGradient>
-
-    <!-- Ambient Outer Glow -->
     <radialGradient id="ambientGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.35" />
-      <stop offset="70%" stop-color="#10B981" stop-opacity="0.12" />
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.28" />
+      <stop offset="70%" stop-color="#2563EB" stop-opacity="0.1" />
       <stop offset="100%" stop-color="#000000" stop-opacity="0" />
     </radialGradient>
-
-    <!-- Drop Shadow Filter -->
-    <filter id="hubShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#000000" flood-opacity="0.6" />
-    </filter>
+    <linearGradient id="khataRedGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F87171" />
+      <stop offset="40%" stop-color="#EF4444" />
+      <stop offset="100%" stop-color="#B91C1C" />
+    </linearGradient>
+    <linearGradient id="circleBlueGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="50%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#1E40AF" />
+    </linearGradient>
+    <linearGradient id="goldRimGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="30%" stop-color="#F59E0B" />
+      <stop offset="65%" stop-color="#D97706" />
+      <stop offset="100%" stop-color="#78350F" />
+    </linearGradient>
+    <radialGradient id="goldFaceGrad" cx="44%" cy="40%" r="58%">
+      <stop offset="0%" stop-color="#FFFBEB" />
+      <stop offset="25%" stop-color="#FEF08A" />
+      <stop offset="60%" stop-color="#FBBF24" />
+      <stop offset="88%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </radialGradient>
+    <linearGradient id="sheenGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
   </defs>
 
-  <!-- Background Base Canvas -->
+  <!-- App Icon Rounded Background -->
   <rect width="1024" height="1024" rx="224" fill="url(#bgGrad)" />
-
-  <!-- Ambient Glow Behind Icon -->
   <circle cx="512" cy="512" r="420" fill="url(#ambientGlow)" />
 
-  <!-- Outer Orbit Rings -->
-  <circle cx="512" cy="512" r="360" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="16 12" opacity="0.6" />
-  <circle cx="512" cy="512" r="300" fill="none" stroke="#4F46E5" stroke-width="4" opacity="0.3" />
+  <!-- KhataCircle Emblem (Scaled from 100x100 viewBox to center 760x760) -->
+  <g transform="translate(132, 132) scale(7.6)">
+    <!-- Subtle inner disc -->
+    <circle cx="50" cy="50" r="46" fill="#0F172A" opacity="0.55" />
 
-  <!-- Floating Collaboration Nodes -->
-  <circle cx="280" cy="280" r="28" fill="url(#emeraldGrad)" filter="url(#hubShadow)" />
-  <text x="280" y="290" font-family="Arial, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF" text-anchor="middle">₹</text>
+    <!-- Left Arc: KHATA (Red) -->
+    <path
+      d="M 50 10 A 40 40 0 0 0 10 50 A 40 40 0 0 0 50 90 C 42 90 26 78 26 50 C 26 22 42 10 50 10 Z"
+      fill="url(#khataRedGrad)"
+    />
 
-  <circle cx="744" cy="280" r="28" fill="url(#coralGrad)" filter="url(#hubShadow)" />
-  <text x="744" y="290" font-family="Arial, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF" text-anchor="middle">⇄</text>
+    <!-- Right Arc: CIRCLE (Blue) -->
+    <path
+      d="M 50 10 A 40 40 0 0 1 90 50 A 40 40 0 0 1 50 90 C 58 90 74 78 74 50 C 74 22 58 10 50 10 Z"
+      fill="url(#circleBlueGrad)"
+    />
 
-  <circle cx="512" cy="760" r="30" fill="url(#hubGrad)" filter="url(#hubShadow)" />
-  <text x="512" y="772" font-family="Arial, sans-serif" font-size="28" font-weight="900" fill="#FFFFFF" text-anchor="middle">0</text>
+    <!-- Overlap Nodes -->
+    <path d="M 44 10 C 47 7 53 7 56 10 C 53 14 47 14 44 10 Z" fill="#DC2626" />
+    <path d="M 44 90 C 47 93 53 93 56 90 C 53 86 47 86 44 90 Z" fill="#1D4ED8" />
 
-  <!-- Connector Arc Lines to Hub Center -->
-  <path d="M 280 280 Q 380 400 512 512" fill="none" stroke="#10B981" stroke-width="6" stroke-linecap="round" opacity="0.7" />
-  <path d="M 744 280 Q 644 400 512 512" fill="none" stroke="#F43F5E" stroke-width="6" stroke-linecap="round" opacity="0.7" />
-  <path d="M 512 760 Q 512 620 512 512" fill="none" stroke="#6366F1" stroke-width="6" stroke-linecap="round" opacity="0.7" />
+    <!-- Golden Coin Shadow -->
+    <circle cx="50" cy="51.8" r="23.5" fill="#000000" opacity="0.38" />
 
-  <!-- Central Monogram: Stylized 'E' & 'H' Interchange -->
-  <g filter="url(#hubShadow)">
-    <!-- Main Hub Hexagon Card -->
-    <rect x="332" y="332" width="360" height="360" rx="64" fill="#FFFFFF" stroke="#0F172A" stroke-width="12" />
+    <!-- Golden Coin Rim -->
+    <circle cx="50" cy="50" r="23" fill="url(#goldRimGrad)" stroke="#92400E" stroke-width="0.8" />
+    <circle cx="50" cy="50" r="21.2" stroke="#FEF3C7" stroke-width="0.9" stroke-dasharray="1.2 1.6" opacity="0.9" fill="none" />
+    <circle cx="50" cy="50" r="19.5" fill="url(#goldFaceGrad)" />
+    <path d="M 32 46 C 35 34 65 34 68 46 C 63 41 37 41 32 46 Z" fill="url(#sheenGrad)" />
 
-    <!-- 'E' Structure (Left) -->
-    <rect x="382" y="392" width="36" height="240" rx="18" fill="url(#hubGrad)" />
-    <!-- Top Bar -->
-    <rect x="382" y="392" width="130" height="32" rx="16" fill="url(#hubGrad)" />
-    <!-- Middle Bar (Bridge to H) -->
-    <rect x="382" y="496" width="260" height="32" rx="16" fill="url(#hubGrad)" />
-    <!-- Bottom Bar -->
-    <rect x="382" y="600" width="130" height="32" rx="16" fill="url(#hubGrad)" />
-
-    <!-- 'H' Structure (Right) -->
-    <rect x="606" y="392" width="36" height="240" rx="18" fill="url(#emeraldGrad)" />
-
-    <!-- Glowing Center Hub Node -->
-    <circle cx="512" cy="512" r="32" fill="#FFFFFF" stroke="#0F172A" stroke-width="8" />
-    <circle cx="512" cy="512" r="18" fill="url(#hubGrad)" />
+    <!-- Rupee Symbol (₹) -->
+    <g fill="none" stroke="#92400E" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0, 0.7)">
+      <line x1="41" y1="39.5" x2="59" y2="39.5" />
+      <line x1="41" y1="45" x2="59" y2="45" />
+      <path d="M 46 39.5 L 46 50.5 C 49 50.5 54 50.5 54 45.5 C 54 41.5 49 41.5 46 41.5" />
+      <line x1="46.5" y1="50.5" x2="55.5" y2="62" />
+    </g>
+    <g fill="none" stroke="#78350F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="41" y1="39.5" x2="59" y2="39.5" />
+      <line x1="41" y1="45" x2="59" y2="45" />
+      <path d="M 46 39.5 L 46 50.5 C 49 50.5 54 50.5 54 45.5 C 54 41.5 49 41.5 46 41.5" />
+      <line x1="46.5" y1="50.5" x2="55.5" y2="62" />
+    </g>
   </g>
 </svg>

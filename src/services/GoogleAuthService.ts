@@ -97,6 +97,149 @@ export class GoogleAuthService {
   }
 
   /**
+   * Launches Supabase Google OAuth flow (Web / redirect-based).
+   */
+  async signInWithGoogleOAuth(redirectTo?: string): Promise<{ started: boolean; error?: string }> {
+    const client = this.client || getSupabaseClient();
+    if (!client) {
+      return { started: false, error: 'Supabase is not configured.' };
+    }
+    const resolvedRedirect =
+      redirectTo || (typeof window !== 'undefined' ? window.location.origin : undefined);
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: resolvedRedirect ? { redirectTo: resolvedRedirect } : undefined,
+    });
+    if (error) {
+      return { started: false, error: error.message };
+    }
+    return { started: true };
+  }
+
+  /**
+   * Restores an active Supabase OAuth session (e.g., after Google redirect) and links local profile.
+   */
+  async syncAuthSessionFromSupabase(): Promise<{ profile: LocalProfile; isFirstCloudSync: boolean } | null> {
+    const client = this.client || getSupabaseClient();
+    if (!client) return null;
+    const { data } = await client.auth.getSession();
+    const session = data?.session;
+    if (!session?.user?.email) return null;
+
+    const meta = (session.user.user_metadata || {}) as Record<string, unknown>;
+    const displayName =
+      (meta['full_name'] as string) ||
+      (meta['name'] as string) ||
+      (meta['display_name'] as string) ||
+      session.user.email.split('@')[0] ||
+      'KhataCircle User';
+
+    return this.signInWithGoogle({
+      email: session.user.email,
+      userId: session.user.id,
+      displayName,
+      avatarUrl: meta['avatar_url'] as string | undefined,
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+    });
+  }
+
+  /**
+   * Signs in an existing user with Email + Password via Supabase Auth.
+   */
+  async signInWithEmail(
+    email: string,
+    password: string
+  ): Promise<{ profile: LocalProfile; isFirstCloudSync: boolean }> {
+    const client = this.client || getSupabaseClient();
+    if (!client) {
+      throw new Error('Supabase is not configured. Please check .env.local.');
+    }
+    const cleanEmail = email.toLowerCase().trim();
+    const { data, error } = await client.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message || 'Invalid email or password.');
+    }
+    const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
+    const displayName =
+      (meta['display_name'] as string) ||
+      (meta['full_name'] as string) ||
+      cleanEmail.split('@')[0] ||
+      'KhataCircle User';
+
+    return this.signInWithGoogle({
+      email: data.user.email || cleanEmail,
+      userId: data.user.id,
+      displayName,
+      accessToken: data.session?.access_token,
+      refreshToken: data.session?.refresh_token,
+    });
+  }
+
+  /**
+   * Creates a new account with Email + Password via Supabase Auth.
+   */
+  async signUpWithEmail(
+    email: string,
+    password: string,
+    displayName: string
+  ): Promise<{ profile?: LocalProfile; needsEmailConfirmation: boolean }> {
+    const client = this.client || getSupabaseClient();
+    if (!client) {
+      throw new Error('Supabase is not configured. Please check .env.local.');
+    }
+    const cleanEmail = email.toLowerCase().trim();
+    const cleanName = displayName.trim() || cleanEmail.split('@')[0] || 'KhataCircle User';
+    const { data, error } = await client.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: { display_name: cleanName },
+      },
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message || 'Failed to create account.');
+    }
+    if (!data.session) {
+      return { needsEmailConfirmation: true };
+    }
+    const res = await this.signInWithGoogle({
+      email: data.user.email || cleanEmail,
+      userId: data.user.id,
+      displayName: cleanName,
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+    });
+    return { profile: res.profile, needsEmailConfirmation: false };
+  }
+
+  /**
+   * Sends a password reset email via Supabase Auth (works for Email & Google-linked email accounts).
+   */
+  async sendPasswordReset(email: string, redirectTo?: string): Promise<void> {
+    const client = this.client || getSupabaseClient();
+    if (!client) {
+      throw new Error('Supabase is not configured. Please check .env.local.');
+    }
+    const cleanEmail = email.toLowerCase().trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Please enter a valid email address.');
+    }
+    const resolvedRedirect =
+      redirectTo || (typeof window !== 'undefined' ? window.location.origin : undefined);
+    const { error } = await client.auth.resetPasswordForEmail(
+      cleanEmail,
+      resolvedRedirect ? { redirectTo: resolvedRedirect } : undefined
+    );
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  /**
    * Restores existing cloud session from secure storage.
    */
   async restoreSession(): Promise<AuthSession | null> {

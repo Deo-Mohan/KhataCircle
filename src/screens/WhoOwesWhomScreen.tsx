@@ -11,7 +11,6 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
-  ActivityIndicator,
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -24,6 +23,12 @@ import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { EmptyStateView } from '../components/EmptyStateView';
+import { DiagonalStripePattern } from '../components/svg/DiagonalStripePattern';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { formatGroupWhatsAppSummary } from '../utils/whatsappSummary';
+import { copyTextWithFallback, shareToWhatsAppOrSystem } from '../utils/clipboard';
+import { CopyClipboardIcon, WhatsAppBubbleIcon } from '../components/svg/LedgerIcons';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 
 type RouteProps = RouteProp<RootStackParamList, 'WhoOwesWhom'>;
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'WhoOwesWhom'>;
@@ -32,34 +37,35 @@ export const WhoOwesWhomScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { groupId, cycleId } = route.params;
-  const { app, profile } = useApp();
+  const { app, profile, colors, isDarkMode, themeMode } = useApp();
 
   const [instructions, setInstructions] = useState<SettlementInstruction[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [profileUpiMap, setProfileUpiMap] = useState<Map<string, string>>(new Map());
+  const [groupName, setGroupName] = useState<string>('');
+  const [cycleTitle, setCycleTitle] = useState<string>('');
+  const [totalSpending, setTotalSpending] = useState<number>(0);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadSettlements = useCallback(async () => {
     if (!app) return;
     try {
-      const [groupMembers, expenses, rawParticipants, localProfiles] = await Promise.all([
+      const [groupMembers, expenses, localProfiles, groupRow, cycleRow] = await Promise.all([
         app.groupRepo.getMembers(groupId),
         app.expenseRepo.getExpensesByCycle(cycleId, false),
-        app.db.all<any>('SELECT * FROM expense_participants'),
         app.db.all<{ id: string; upi_id?: string }>('SELECT id, upi_id FROM local_profiles'),
+        app.db.get<{ name: string }>('SELECT name FROM groups WHERE id = ?', [groupId]),
+        app.db.get<{ cycle_title: string }>('SELECT cycle_title FROM expense_cycles WHERE id = ?', [cycleId]),
       ]);
-
-      const participants: ExpenseParticipant[] = rawParticipants.map((p) => ({
-        id: p.id,
-        expenseId: p.expenseId || p.expense_id,
-        profileId: p.profileId || p.profile_id,
-        allocatedShare: Number(p.allocatedShare !== undefined ? p.allocatedShare : p.allocated_share) || 0,
-        isManualOverride: p.isManualOverride !== undefined ? p.isManualOverride : p.is_manual_override === 1,
-        createdAt: p.createdAt || p.created_at || '',
-        updatedAt: p.updatedAt || p.updated_at || '',
-      }));
+      const participants: ExpenseParticipant[] = await app.expenseRepo.getParticipantsForExpenses(
+        expenses.map((e) => e.id)
+      );
 
       setMembers(groupMembers);
+      setGroupName(groupRow?.name || '');
+      setCycleTitle(cycleRow?.cycle_title || '');
+      setTotalSpending(expenses.reduce((sum, e) => sum + e.totalAmount, 0));
 
       const upiMap = new Map<string, string>();
       for (const p of localProfiles) {
@@ -70,18 +76,18 @@ export const WhoOwesWhomScreen: React.FC = () => {
       const memberIds = groupMembers.map((m) => m.userId || m.profileId || m.userEmail);
       const engineMode = profile?.settlementEngine || 'classic';
 
-      let calculated: SettlementInstruction[] = [];
-      if (engineMode === 'classic') {
-        calculated = SettlementEngine.calculateClassicSettlements(expenses, participants);
-      } else {
-        const balances = GroupBalanceEngine.calculateCycleBalances({
-          cycleId,
-          memberProfileIds: memberIds,
-          expenses,
-          participants,
-        });
-        calculated = SettlementEngine.calculateSettlementInstructions(balances.memberList);
-      }
+      const balances = GroupBalanceEngine.calculateCycleBalances({
+        cycleId,
+        memberProfileIds: memberIds,
+        expenses,
+        participants,
+      });
+      const calculated = SettlementEngine.computeSettlements({
+        mode: engineMode,
+        expenses,
+        participants,
+        standings: balances.memberList,
+      });
 
       setInstructions(calculated);
     } catch (err) {
@@ -101,16 +107,56 @@ export const WhoOwesWhomScreen: React.FC = () => {
     return found?.displayName || found?.userEmail || pId;
   };
 
+  const buildSummaryText = (): string => {
+    return formatGroupWhatsAppSummary({
+      groupName,
+      cycleTitle,
+      totalSpending,
+      engineMode: profile?.settlementEngine || 'classic',
+      instructions: instructions.map((item) => {
+        const creditorMember = members.find(
+          (m) =>
+            m.userId === item.toProfileId ||
+            m.profileId === item.toProfileId ||
+            m.userEmail === item.toProfileId
+        );
+        const toUpiId =
+          profileUpiMap.get(item.toProfileId) ||
+          (creditorMember?.profileId && profileUpiMap.get(creditorMember.profileId)) ||
+          (creditorMember?.userId && profileUpiMap.get(creditorMember.userId)) ||
+          undefined;
+        return {
+          fromName: getMemberDisplayName(item.fromProfileId),
+          toName: getMemberDisplayName(item.toProfileId),
+          amountRupees: item.amountRupees,
+          toUpiId,
+        };
+      }),
+    });
+  };
+
+  const handleCopySummary = async () => {
+    const result = await copyTextWithFallback(buildSummaryText());
+    if (result === 'copied') {
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2200);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    await shareToWhatsAppOrSystem(buildSummaryText(), 'KhataCircle Settlement Summary');
+  };
+
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
       <FlatList
@@ -120,28 +166,83 @@ export const WhoOwesWhomScreen: React.FC = () => {
         ListHeaderComponent={
           <>
             <View style={styles.headerTitleRow}>
-              <Text style={styles.title}>Who Owes Whom • Kisko Kitna Dena Hai</Text>
-              <View style={styles.engineBadge}>
-                <Text style={styles.engineBadgeText}>
-                  {(profile?.settlementEngine || 'classic') === 'classic'
-                    ? '⚡ Classic (Direct Hisaab)'
-                    : '🧠 Advance (Min Transfers)'}
+              <View>
+                <Text style={[styles.title, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+                  Who Owes Whom
+                </Text>
+                <HandDrawnUnderline width={145} height={7} style={{ marginTop: 2 }} />
+              </View>
+              <View style={[styles.engineBadge, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}>
+                <Text style={[styles.engineBadgeText, { color: colors.brandPrimary }]}>
+                  {SettlementEngine.getEngineMeta(profile?.settlementEngine || 'classic').badge}
                 </Text>
               </View>
             </View>
-            <Text style={styles.subtitle}>
-              {(profile?.settlementEngine || 'classic') === 'classic'
-                ? 'Direct bilateral hisaab — Jisse lena ya dena hai, direct unhi ke sath hisaab barabar karein.'
-                : 'Greedy debt optimization — Kam se kam payments mein sabhi group expenses ka hisaab barabar karein.'}
+            <Text style={[styles.subtitle, { color: colors.inkSecondary }]}>
+              {SettlementEngine.getEngineMeta(profile?.settlementEngine || 'classic').subtitle}
             </Text>
+
+            <View style={styles.summaryActionRow}>
+              <TouchableOpacity
+                style={[
+                  styles.summaryBtn,
+                  {
+                    backgroundColor: copiedSummary ? colors.assetBg : colors.surface1,
+                    borderColor: copiedSummary ? colors.assetPrimary : colors.borderSubtle,
+                  },
+                ]}
+                onPress={handleCopySummary}
+                activeOpacity={0.75}
+              >
+                <CopyClipboardIcon
+                  size={16}
+                  color={copiedSummary ? colors.assetPrimary : colors.inkPrimary}
+                />
+                <Text
+                  style={[
+                    styles.summaryBtnText,
+                    { color: copiedSummary ? colors.assetPrimary : colors.inkPrimary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {copiedSummary ? 'Copied' : 'Copy'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.summaryBtn,
+                  { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                ]}
+                onPress={handleShareWhatsApp}
+                activeOpacity={0.75}
+              >
+                <WhatsAppBubbleIcon size={16} color="#FFFFFF" />
+                <Text style={[styles.summaryBtnText, { color: '#FFFFFF' }]} numberOfLines={1}>
+                  WhatsApp
+                </Text>
+              </TouchableOpacity>
+            </View>
           </>
         }
         ListEmptyComponent={
-          <EmptyStateView
-            icon="⚖️"
-            title="All Debts Settled!"
-            description="Everyone in this Circle is all squared up. Sabhi hisaab barabar hai!"
-          />
+          <View
+            style={{
+              borderRadius: 16,
+              overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+              backgroundColor: colors.surface1,
+              marginTop: 8,
+            }}
+          >
+            <DiagonalStripePattern />
+            <EmptyStateView
+              icon="⚖️"
+              title="All Debts Settled!"
+              description="Everyone in this Circle is all squared up. Sabhi hisaab barabar hai!"
+            />
+          </View>
         }
         renderItem={({ item, index }) => {
           const debtorName = getMemberDisplayName(item.fromProfileId);
@@ -149,29 +250,19 @@ export const WhoOwesWhomScreen: React.FC = () => {
           const isUserDebtor = debtorName === 'You';
           const isUserCreditor = creditorName === 'You';
 
-          let statement = '';
-          let hinglishStatement = '';
-
-          if (isUserDebtor) {
-            statement = `You will pay ₹${item.amountRupees} to ${creditorName}`;
-            hinglishStatement = `Aapne ${creditorName} ko ₹${item.amountRupees} dene hain`;
-          } else if (isUserCreditor) {
-            statement = `${debtorName} will pay ₹${item.amountRupees} to you`;
-            hinglishStatement = `${debtorName} aapko ₹${item.amountRupees} dega`;
-          } else {
-            statement = `${debtorName} will pay ₹${item.amountRupees} to ${creditorName}`;
-            hinglishStatement = `${debtorName} ${creditorName} ko ₹${item.amountRupees} dega`;
-          }
+          const hinglishStatement = isUserDebtor
+            ? `Aapne ${creditorName} ko dene hain`
+            : isUserCreditor
+            ? `${debtorName} aapko dega`
+            : `${debtorName} → ${creditorName}`;
 
           return (
             <View
               style={[
-                styles.card,
-                isUserDebtor && styles.cardDebtor,
-                isUserCreditor && styles.cardCreditor,
+                styles.compactCard,
+                { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
               ]}
             >
-              {/* Card Top Accent Indicator */}
               <View
                 style={[
                   styles.cardAccentBar,
@@ -179,113 +270,85 @@ export const WhoOwesWhomScreen: React.FC = () => {
                     ? styles.accentBarDebtor
                     : isUserCreditor
                     ? styles.accentBarCreditor
-                    : styles.accentBarNeutral,
+                    : { backgroundColor: colors.brandPrimary },
                 ]}
               />
 
-              {/* Simplified Clear Direction Banner */}
-              <View style={styles.directionHeaderRow}>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text
-                    style={[
-                      styles.directionTitle,
-                      isUserDebtor
-                        ? styles.textDebtor
-                        : isUserCreditor
-                        ? styles.textCreditor
-                        : styles.textNeutral,
-                    ]}
-                  >
-                    {statement}
-                  </Text>
-                  <Text style={styles.directionHinglish}>
-                    👉 {hinglishStatement}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.statusPill,
-                    isUserDebtor
-                      ? styles.statusPillDebtor
-                      : isUserCreditor
-                      ? styles.statusPillCreditor
-                      : styles.statusPillNeutral,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusPillText,
-                      isUserDebtor
-                        ? styles.statusPillTextDebtor
-                        : isUserCreditor
-                        ? styles.statusPillTextCreditor
-                        : styles.statusPillTextNeutral,
-                    ]}
-                  >
-                    {isUserDebtor ? '● YOU PAY' : isUserCreditor ? '● YOU GET' : 'PEER SETTLEMENT'}
-                  </Text>
-                </View>
-              </View>
+              <View style={styles.compactTopRow}>
+                <View style={styles.compactLeft}>
+                  <View style={styles.compactAvatarPair}>
+                    <View style={[styles.compactAvatar, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+                      <Text style={[styles.compactAvatarText, { color: colors.inkPrimary }]}>
+                        {debtorName.charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={[styles.compactArrow, { color: colors.inkTertiary }]}>→</Text>
+                    <View style={[styles.compactAvatar, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}>
+                      <Text style={[styles.compactAvatarText, { color: colors.brandPrimary }]}>
+                        {creditorName.charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
 
-              {/* Enhanced Tactile Transfer Flow */}
-              <View style={styles.transferFlow}>
-                <View style={styles.personBox}>
-                  <View style={[styles.avatarMini, isUserDebtor && styles.avatarMiniHighlight]}>
-                    <Text style={styles.avatarMiniText}>
-                      {debtorName.charAt(0).toUpperCase()}
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.compactNames, { color: colors.inkPrimary }]} numberOfLines={1}>
+                      {debtorName} → {creditorName}
+                    </Text>
+                    <Text style={[styles.compactSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                      {hinglishStatement}
                     </Text>
                   </View>
-                  <View style={styles.personTextCol}>
-                    <Text style={styles.personRole}>Dene Wala (Debtor)</Text>
-                    <Text style={styles.personName} numberOfLines={1}>{debtorName}</Text>
-                  </View>
                 </View>
 
-                <View style={styles.arrowBox}>
-                  <Text style={styles.arrowIcon}>→</Text>
+                <View style={styles.compactRight}>
                   <View
                     style={[
-                      styles.amountPillWrapper,
+                      styles.compactStatusPill,
                       isUserDebtor
-                        ? styles.amountPillDebtor
+                        ? styles.statusPillDebtor
                         : isUserCreditor
-                        ? styles.amountPillCreditor
-                        : styles.amountPillNeutral,
+                        ? styles.statusPillCreditor
+                        : { backgroundColor: colors.surface2 },
                     ]}
                   >
                     <Text
                       style={[
-                        styles.amountPillText,
+                        styles.compactStatusText,
                         isUserDebtor
-                          ? styles.amountTextDebtor
+                          ? styles.statusPillTextDebtor
                           : isUserCreditor
-                          ? styles.amountTextCreditor
-                          : styles.amountTextNeutral,
+                          ? styles.statusPillTextCreditor
+                          : { color: colors.inkSecondary },
                       ]}
                     >
-                      {formatCurrency(item.amountRupees)}
+                      {isUserDebtor ? 'YOU PAY' : isUserCreditor ? 'YOU GET' : 'PEER'}
                     </Text>
                   </View>
-                </View>
-
-                <View style={styles.personBox}>
-                  <View style={[styles.avatarMini, isUserCreditor && styles.avatarMiniHighlight]}>
-                    <Text style={styles.avatarMiniText}>
-                      {creditorName.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
-                  <View style={styles.personTextCol}>
-                    <Text style={styles.personRole}>Lene Wala (Creditor)</Text>
-                    <Text style={styles.personName} numberOfLines={1}>{creditorName}</Text>
-                  </View>
+                  <Text
+                    style={[
+                      styles.compactAmount,
+                      {
+                        color: isUserDebtor
+                          ? colors.liabilityPrimary
+                          : isUserCreditor
+                          ? colors.assetPrimary
+                          : colors.inkPrimary,
+                      },
+                    ]}
+                  >
+                    {formatCurrency(item.amountRupees)}
+                  </Text>
                 </View>
               </View>
 
               <TouchableOpacity
                 style={[
-                  styles.payBtn,
-                  isUserDebtor && styles.payBtnHighlighted,
-                  isUserCreditor && styles.payBtnCreditor,
+                  styles.compactPayBtn,
+                  isUserDebtor
+                    ? styles.payBtnHighlighted
+                    : isUserCreditor
+                    ? styles.payBtnCreditor
+                    : { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.borderSubtle },
                 ]}
                 onPress={() => {
                   const creditorMember = members.find(
@@ -311,29 +374,15 @@ export const WhoOwesWhomScreen: React.FC = () => {
               >
                 <Text
                   style={[
-                    styles.payBtnText,
-                    isUserDebtor && styles.payBtnTextHighlighted,
-                    isUserCreditor && styles.payBtnTextCreditor,
+                    styles.compactPayBtnText,
+                    { color: isUserDebtor || isUserCreditor ? '#FFFFFF' : colors.inkPrimary },
                   ]}
                 >
                   {isUserDebtor
-                    ? `💸 Pay ₹${item.amountRupees} to ${creditorName} (UPI)`
+                    ? `Pay ${formatCurrency(item.amountRupees)} via UPI`
                     : isUserCreditor
-                    ? `📥 Request ₹${item.amountRupees} from ${debtorName}`
-                    : `View Details • ${debtorName} will pay ₹${item.amountRupees} to ${creditorName}`}
-                </Text>
-                <Text
-                  style={[
-                    styles.payBtnSubtext,
-                    isUserDebtor && styles.payBtnSubtextHighlighted,
-                    isUserCreditor && styles.payBtnSubtextCreditor,
-                  ]}
-                >
-                  {isUserDebtor
-                    ? `Aapne ${creditorName} ko settle karna hai`
-                    : isUserCreditor
-                    ? `Aapko ${debtorName} se paise milne hain`
-                    : `In dono ke beech ka hisaab dekhein`}
+                    ? `Request ${formatCurrency(item.amountRupees)}`
+                    : 'View Settlement Details'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -366,6 +415,26 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     marginBottom: 4,
+  },
+  summaryActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 18,
+  },
+  summaryBtn: {
+    flex: 1,
+    height: 42,
+    flexDirection: 'row',
+    gap: 7,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   engineBadge: {
     backgroundColor: '#EEF2FF',
@@ -640,5 +709,87 @@ const styles = StyleSheet.create({
   },
   payBtnSubtextCreditor: {
     color: 'rgba(255, 255, 255, 0.9)',
+  },
+  compactCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 12,
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  compactTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
+  },
+  compactLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  compactAvatarPair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  compactAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactAvatarText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  compactArrow: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  compactNames: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  compactSub: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+  compactRight: {
+    alignItems: 'flex-end',
+    gap: 3,
+  },
+  compactStatusPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  compactStatusText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  compactAmount: {
+    fontSize: 16.5,
+    fontWeight: '800',
+  },
+  compactPayBtn: {
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactPayBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

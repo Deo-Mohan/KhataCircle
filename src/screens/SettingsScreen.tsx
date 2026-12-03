@@ -8,7 +8,7 @@
  * 5. About KhataCircle & Clean Sign-Out
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -20,26 +20,80 @@ import {
   TextInput,
   ActivityIndicator,
   Platform,
-  Linking,
+  Share,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
+import { SplitType, SettlementEngineMode } from '../types/index';
 import { useApp } from '../context/AppContext';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
-import { QrCodeIcon } from '../components/svg/LedgerIcons';
+import { QrCodeIcon, ResetArrowIcon, CameraIcon } from '../components/svg/LedgerIcons';
 import { UpiQrModal } from '../components/UpiQrModal';
 import { validateUpiId, sanitizeUpiId } from '../utils/upi';
 import { dataEventHub } from '../core/DataEventHub';
 import { KhataCircleLogo, KhataCircleEmblem } from '../components/svg/KhataCircleLogo';
+import { AccordionItem } from '../components/AccordionItem';
+import { theme, ThemeMode } from '../utils/theme';
+import { AvatarBadge } from '../components/AvatarBadge';
+import { pickAvatarImage } from '../utils/imagePicker';
+import { PinPromptModal } from '../components/PinPromptModal';
+import { CreatorBadge } from '../components/CreatorBadge';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
+import { StatusPill } from '../components/StatusPill';
+import { triggerLightHaptic } from '../utils/haptics';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'Settings'>;
 
+const THEME_OPTIONS: Array<{
+  mode: ThemeMode;
+  label: string;
+  subtitle: string;
+  bgDot: string;
+  inkDot: string;
+}> = [
+  {
+    mode: 'light',
+    label: '☀️ Light',
+    subtitle: 'Crisp paper',
+    bgDot: '#FDFBF7',
+    inkDot: '#4F46E5',
+  },
+  {
+    mode: 'walnut',
+    label: '🪵 Walnut & Linen',
+    subtitle: 'Paper & ink',
+    bgDot: '#F9EBDE',
+    inkDot: '#815854',
+  },
+  {
+    mode: 'dark',
+    label: '🌙 Dark',
+    subtitle: 'Midnight slate',
+    bgDot: '#090D16',
+    inkDot: '#6366F1',
+  },
+];
+
 export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const { app, profile, isOnline, isDarkMode, toggleTheme, syncNow, refreshProfile } = useApp();
+  const {
+    app,
+    profile,
+    isOnline,
+    isDarkMode,
+    themeMode,
+    colors,
+    privacyMode,
+    hapticsEnabled,
+    setThemeMode,
+    setPrivacyMode,
+    setHapticsEnabled,
+    syncNow,
+    refreshProfile,
+  } = useApp();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 14 : 10);
 
@@ -48,21 +102,57 @@ export const SettingsScreen: React.FC = () => {
   const [editName, setEditName] = useState(profile?.displayName || '');
   const [editUpi, setEditUpi] = useState(profile?.upiId || '');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [isOptimizing, setIsOptimizing] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showDisableLockPinModal, setShowDisableLockPinModal] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+  const [autoLockTimeout, setAutoLockTimeout] = useState<'immediate' | '1m' | '5m'>('immediate');
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [reminderTone, setReminderTone] = useState<'polite' | 'short' | 'formal'>('polite');
+  const [includeUpiInReminders, setIncludeUpiInReminders] = useState(true);
+  const [isExportingJson, setIsExportingJson] = useState(false);
 
-  useEffect(() => {
-    async function loadSecurityState() {
-      if (!app) return;
-      try {
-        const locked = await app.appLock.isAppLockEnabled();
-        setIsAppLockEnabled(locked);
-      } catch (err) {
-        console.warn('Failed to load settings:', err);
+  const loadSecurityState = useCallback(async () => {
+    if (!app) return;
+    try {
+      const [
+        locked,
+        pendingItems,
+        autoSyncVal,
+        timeoutVal,
+        bioVal,
+        toneVal,
+        upiRemVal,
+      ] = await Promise.all([
+        app.appLock.isAppLockEnabled(),
+        app.syncQueueRepo.getPending(100),
+        app.secureStorage.get('kc_pref_auto_sync'),
+        app.secureStorage.get('kc_pref_autolock_timeout'),
+        app.secureStorage.get('kc_pref_biometric_unlock'),
+        app.secureStorage.get('kc_pref_reminder_tone'),
+        app.secureStorage.get('kc_pref_include_upi_in_reminders'),
+      ]);
+      setIsAppLockEnabled(locked);
+      setPendingSyncCount(pendingItems.length);
+      if (autoSyncVal !== null) setAutoSyncEnabled(autoSyncVal === 'true');
+      if (timeoutVal === 'immediate' || timeoutVal === '1m' || timeoutVal === '5m') {
+        setAutoLockTimeout(timeoutVal);
       }
+      if (bioVal !== null) setBiometricEnabled(bioVal === 'true');
+      if (toneVal === 'polite' || toneVal === 'short' || toneVal === 'formal') {
+        setReminderTone(toneVal);
+      }
+      if (upiRemVal !== null) setIncludeUpiInReminders(upiRemVal === 'true');
+    } catch (err) {
+      console.warn('Failed to load settings:', err);
     }
-    void loadSecurityState();
   }, [app]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadSecurityState();
+    }, [loadSecurityState])
+  );
 
   useEffect(() => {
     if (profile) {
@@ -74,11 +164,49 @@ export const SettingsScreen: React.FC = () => {
   const handleToggleAppLock = async () => {
     if (!app) return;
     if (isAppLockEnabled) {
-      await app.appLock.disableAppLock();
-      setIsAppLockEnabled(false);
-      Alert.alert('App PIN Lock', 'PIN security has been disabled.');
+      setShowDisableLockPinModal(true);
     } else {
       navigation.navigate('AppLockScreen', { mode: 'setup' });
+    }
+  };
+
+  const handleResetAppLock = async () => {
+    if (!app) return;
+    const performReset = async () => {
+      await app.appLock.disableAppLock();
+      setIsAppLockEnabled(false);
+      navigation.navigate('AppLockScreen', { mode: 'setup' });
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm('Reset App Lock PIN and configure a fresh 4-digit PIN?')) {
+        await performReset();
+      }
+      return;
+    }
+
+    Alert.alert(
+      'Reset App Lock',
+      'This will clear your existing PIN lock so you can set a new 4-digit PIN.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reset & Set New PIN', style: 'destructive', onPress: () => void performReset() },
+      ]
+    );
+  };
+
+  const handleSelectDefaultSplit = async (splitMethod: SplitType) => {
+    if (!app || !profile) return;
+    try {
+      await app.profileRepo.updateProfile({
+        id: profile.id,
+        defaultSplitMethod: splitMethod,
+      });
+      triggerLightHaptic(hapticsEnabled);
+      await refreshProfile();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update default split method';
+      Alert.alert('Error', msg);
     }
   };
 
@@ -118,18 +246,245 @@ export const SettingsScreen: React.FC = () => {
   };
 
   const handleOptimizeLedger = async () => {
-    setIsOptimizing(true);
     try {
       await syncNow();
-      Alert.alert('Ledger Optimized', 'All local records and balances are fully validated and up to date.');
+      if (app) {
+        const pending = await app.syncQueueRepo.getPending(100);
+        setPendingSyncCount(pending.length);
+      }
     } catch {
-      Alert.alert('Ledger Verified', 'All on-device records are safely stored.');
-    } finally {
-      setIsOptimizing(false);
+      // On-device records remain safely stored even if remote sync fails
     }
   };
 
-  const handleSelectSettlementEngine = async (mode: 'classic' | 'advance') => {
+  const handleToggleAutoSync = async (next: boolean) => {
+    setAutoSyncEnabled(next);
+    if (!app) return;
+    await app.secureStorage.set('kc_pref_auto_sync', String(next));
+    if (next) {
+      app.syncEngine.startPeriodicSync();
+    } else {
+      app.syncEngine.stopPeriodicSync();
+    }
+  };
+
+  const handleDisconnectGoogle = async () => {
+    if (!app || !profile) return;
+    const executeDisconnect = async () => {
+      await app.googleAuthService.signOut();
+      await app.db.run(
+        `UPDATE local_profiles SET auth_mode = 'offline', google_email = NULL, cloud_user_id = NULL, is_cloud_synced = 0, updated_at = ? WHERE id = ?`,
+        [new Date().toISOString(), profile.id]
+      );
+      await refreshProfile();
+      Alert.alert('Disconnected', 'Google account unlinked. Your local ledger remains safely on this device.');
+    };
+
+    const msg = 'Disconnect your Google account and switch to Local-Only mode? Your on-device records will NOT be deleted.';
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm(msg)) {
+        await executeDisconnect();
+      }
+      return;
+    }
+
+    Alert.alert('Disconnect Google Account?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Disconnect', style: 'destructive', onPress: () => void executeDisconnect() },
+    ]);
+  };
+
+  const handleTogglePrivacyMode = async (next: boolean) => {
+    await setPrivacyMode(next);
+  };
+
+  const handleSelectAutoLockTimeout = async (val: 'immediate' | '1m' | '5m') => {
+    setAutoLockTimeout(val);
+    if (app) await app.secureStorage.set('kc_pref_autolock_timeout', val);
+  };
+
+  const handleToggleBiometric = async (next: boolean) => {
+    setBiometricEnabled(next);
+    if (app) await app.secureStorage.set('kc_pref_biometric_unlock', String(next));
+  };
+
+  const handleSelectReminderTone = async (tone: 'polite' | 'short' | 'formal') => {
+    setReminderTone(tone);
+    if (app) await app.secureStorage.set('kc_pref_reminder_tone', tone);
+  };
+
+  const handleToggleIncludeUpi = async (next: boolean) => {
+    setIncludeUpiInReminders(next);
+    if (app) await app.secureStorage.set('kc_pref_include_upi_in_reminders', String(next));
+  };
+
+  const handleToggleHaptics = async (next: boolean) => {
+    await setHapticsEnabled(next);
+    if (next) triggerLightHaptic(true);
+  };
+
+  const handleFullJsonExport = async () => {
+    if (!app || isExportingJson) return;
+    setIsExportingJson(true);
+    try {
+      const pkg = await app.backupRecoveryService.createBackupPackage(profile?.id);
+      const jsonStr = JSON.stringify(pkg, null, 2);
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `KhataCircle_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        await Share.share({
+          title: 'KhataCircle Full Ledger Export',
+          message: jsonStr,
+        });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to export backup';
+      Alert.alert('Export Error', msg);
+    } finally {
+      setIsExportingJson(false);
+    }
+  };
+
+  const handleResetLocalData = () => {
+    if (!app) return;
+    const executeReset = async () => {
+      try {
+        await app.googleAuthService.signOut();
+        await app.appLock.disableAppLock();
+        const tables = [
+          'expense_participants',
+          'expense_edits',
+          'expenses',
+          'expense_cycles',
+          'group_members',
+          'group_invitations',
+          'circle_join_tokens',
+          'circle_join_requests',
+          'recurring_expenses',
+          'groups',
+          'transaction_edits',
+          'personal_transactions',
+          'customers',
+          'attachments',
+          'user_connections',
+          'notifications',
+          'sync_queue',
+          'conflicts',
+          'local_profiles',
+        ];
+        for (const t of tables) {
+          await app.db.run(`DELETE FROM ${t}`);
+        }
+        await refreshProfile();
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'GoogleLogin' }],
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to reset local data';
+        Alert.alert('Reset Error', msg);
+      }
+    };
+
+    const msg =
+      'This will permanently erase ALL local customers, transactions, Circles, and settings on this device. This cannot be undone.';
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm(`Reset All Local Data?\n\n${msg}`)) {
+        void executeReset();
+      }
+      return;
+    }
+
+    Alert.alert('Reset All Local Data?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Erase Everything', style: 'destructive', onPress: () => void executeReset() },
+    ]);
+  };
+
+  const handlePickProfilePhoto = async () => {
+    if (!app || !profile) return;
+    const uri = await pickAvatarImage();
+    if (!uri) return;
+    try {
+      await app.profileRepo.updateProfile({
+        id: profile.id,
+        avatarUrl: uri,
+      });
+      await refreshProfile();
+    } catch (err: unknown) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to save profile photo');
+    }
+  };
+
+  const handleRemoveProfilePhoto = async () => {
+    if (!app || !profile) return;
+    try {
+      await app.profileRepo.updateProfile({
+        id: profile.id,
+        avatarUrl: '',
+      });
+      await refreshProfile();
+    } catch (err: unknown) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to remove profile photo');
+    }
+  };
+
+  const SETTLEMENT_ENGINE_OPTIONS: Array<{
+    mode: SettlementEngineMode;
+    title: string;
+    shortName: string;
+    description: string;
+    alertDetail: string;
+  }> = [
+    {
+      mode: 'classic',
+      title: '⚡ Classic (Recommended)',
+      shortName: 'Classic',
+      description:
+        'Direct Pairwise Bilateral Netting. Settle directly with whoever paid for each expense. Matches personal ledger hisaab.',
+      alertDetail: 'Switched to Classic Engine (Direct Pairwise Bilateral Netting).',
+    },
+    {
+      mode: 'advance',
+      title: '🧠 Advance (Debt Minimization)',
+      shortName: 'Advance',
+      description:
+        'Splitwise-style Greedy Heap algorithm. Minimizes the total number of cross-member payments across the whole group.',
+      alertDetail: 'Switched to Advance Engine (Greedy Debt Minimization).',
+    },
+    {
+      mode: 'pool',
+      title: '🏦 Single-Pool (Treasurer)',
+      shortName: 'Single-Pool',
+      description:
+        'Everyone who owes money pays one designated Treasurer (top creditor), who then pays out everyone else.',
+      alertDetail: 'Switched to Single-Pool Engine (Group Treasurer Settlement).',
+    },
+    {
+      mode: 'exact',
+      title: '🎯 Exact-Match Optimizer',
+      shortName: 'Exact-Match',
+      description:
+        'Matches equal-and-opposite balances and 3-member zero-sum subgroups first before greedy matching, cutting transfers even further.',
+      alertDetail: 'Switched to Exact-Match Optimizer Engine.',
+    },
+    {
+      mode: 'direct',
+      title: '🧾 Expense-by-Expense (Direct)',
+      shortName: 'Expense-by-Expense',
+      description:
+        'Un-netted bill-by-bill reimbursement. Keeps each expense share separate without offsetting across unrelated bills.',
+      alertDetail: 'Switched to Expense-by-Expense Engine (Un-netted Direct Shares).',
+    },
+  ];
+
+  const handleSelectSettlementEngine = async (mode: SettlementEngineMode) => {
     if (!app || !profile) return;
     try {
       await app.profileRepo.updateProfile({
@@ -138,11 +493,10 @@ export const SettingsScreen: React.FC = () => {
       });
       await refreshProfile();
       dataEventHub.emit('cycles:changed', {});
+      const selected = SETTLEMENT_ENGINE_OPTIONS.find((opt) => opt.mode === mode);
       Alert.alert(
         'Settlement Engine Updated',
-        mode === 'classic'
-          ? 'Switched to Classic Engine (Direct Pairwise Bilateral Netting).'
-          : 'Switched to Advance Engine (Greedy Debt Minimization).'
+        selected?.alertDetail || 'Updated group settlement engine.'
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update settlement engine preference';
@@ -150,8 +504,13 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
+  const cardSurfaceStyle = {
+    backgroundColor: colors.surface1,
+    borderColor: isDarkMode ? '#1E293B' : colors.borderSubtle,
+  };
+
   return (
-    <View style={[styles.container, isDarkMode && styles.containerDark]}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
       <ScrollView
@@ -162,74 +521,129 @@ export const SettingsScreen: React.FC = () => {
       >
         {/* Page Title */}
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, isDarkMode && styles.headerTitleDark]}>Settings</Text>
-          <Text style={[styles.headerSub, isDarkMode && styles.headerSubDark]}>Account, security & preferences</Text>
+          <Text
+            style={[
+              styles.headerTitle,
+              { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold },
+            ]}
+          >
+            Settings
+          </Text>
+          <HandDrawnUnderline width={88} height={7} style={{ marginTop: 2, marginBottom: 4 }} />
+          <Text style={[styles.headerSub, { color: colors.inkSecondary }]}>
+            Account, security & preferences
+          </Text>
         </View>
 
         {/* 1. Profile Card */}
-        <View style={[styles.profileCard, isDarkMode && styles.cardDark]}>
+        <View style={[styles.profileCard, cardSurfaceStyle]}>
           <DecorativeCorner variant="brand" size={130} position="top-right" />
 
           <View style={styles.profileContent}>
             <View style={styles.profileTopRow}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {(profile?.displayName || 'E').charAt(0).toUpperCase()}
-                </Text>
-              </View>
+              <TouchableOpacity
+                onPress={handlePickProfilePhoto}
+                activeOpacity={0.8}
+                style={{ position: 'relative', marginRight: 14 }}
+                accessibilityLabel="Change profile photo"
+              >
+                <AvatarBadge
+                  name={profile?.displayName || 'E'}
+                  imageUrl={profile?.avatarUrl}
+                  size={54}
+                  borderRadius={27}
+                  isDarkMode={isDarkMode}
+                />
+                <View
+                  style={{
+                    position: 'absolute',
+                    right: -2,
+                    bottom: -2,
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    backgroundColor: colors.brandPrimary,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderWidth: 2,
+                    borderColor: colors.surface1,
+                  }}
+                >
+                  <CameraIcon size={12} color={themeMode === 'walnut' ? colors.canvas : '#FFFFFF'} />
+                </View>
+              </TouchableOpacity>
 
               <View style={styles.profileInfo}>
-                <Text style={[styles.profileName, isDarkMode && styles.textPrimaryDark]} numberOfLines={1}>
+                <Text style={[styles.profileName, { color: colors.inkPrimary }]} numberOfLines={1}>
                   {profile?.displayName || 'KhataCircle User'}
                 </Text>
-                <View style={styles.accountBadge}>
-                  <Text style={styles.accountBadgeText}>
+                <View style={[styles.accountBadge, { backgroundColor: colors.surface2 }]}>
+                  <Text style={[styles.accountBadgeText, { color: colors.inkSecondary }]}>
                     {profile?.shortId ? `ID: ${profile.shortId}` : '⚡ On-Device Account'}
                   </Text>
                 </View>
-                <Text style={[styles.profileTypeSub, isDarkMode && styles.textSecondaryDark]}>
+                <Text style={[styles.profileTypeSub, { color: colors.inkSecondary }]}>
                   {profile?.profileType === 'BUSINESS' ? '🏢 Business Account' : '👤 Personal Account'}
+                  {profile?.avatarUrl ? ' • Tap photo to update' : ' • Tap avatar to set photo'}
                 </Text>
+                {profile?.avatarUrl ? (
+                  <TouchableOpacity onPress={handleRemoveProfilePhoto} activeOpacity={0.7}>
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#EF4444', marginTop: 2 }}>
+                      Remove Photo
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
 
               <TouchableOpacity
-                style={styles.editBtn}
+                style={[
+                  styles.editBtn,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                ]}
                 onPress={() => setIsEditingProfile(!isEditingProfile)}
                 activeOpacity={0.7}
               >
-                <Text style={styles.editBtnText}>{isEditingProfile ? 'Cancel' : 'Edit'}</Text>
+                <Text style={[styles.editBtnText, { color: colors.brandPrimary }]}>
+                  {isEditingProfile ? 'Cancel' : 'Edit'}
+                </Text>
               </TouchableOpacity>
             </View>
 
             {/* Inline Profile Editing Form */}
             {isEditingProfile ? (
-              <View style={styles.editForm}>
-                <Text style={styles.fieldLabel}>YOUR NAME</Text>
+              <View style={[styles.editForm, { borderTopColor: colors.borderSubtle }]}>
+                <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>YOUR NAME</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[
+                    styles.input,
+                    { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+                  ]}
                   placeholder="Enter your name"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.inkTertiary}
                   value={editName}
                   onChangeText={setEditName}
                 />
 
                 <View style={styles.upiInputHeader}>
-                  <Text style={styles.fieldLabel}>UPI ID (OPTIONAL)</Text>
+                  <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>UPI ID (OPTIONAL)</Text>
                   {validateUpiId(editUpi).isValid ? (
                     <TouchableOpacity
-                      style={styles.previewQrBtn}
+                      style={[styles.previewQrBtn, { backgroundColor: colors.brandTint }]}
                       onPress={() => setShowQrModal(true)}
                       activeOpacity={0.7}
                     >
-                      <QrCodeIcon size={14} color="#4F46E5" />
-                      <Text style={styles.previewQrBtnText}>Preview QR</Text>
+                      <QrCodeIcon size={14} color={colors.brandPrimary} />
+                      <Text style={[styles.previewQrBtnText, { color: colors.brandPrimary }]}>Preview QR</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
                 <TextInput
-                  style={styles.input}
+                  style={[
+                    styles.input,
+                    { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+                  ]}
                   placeholder="e.g. yourname@okhdfcbank"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.inkTertiary}
                   value={editUpi}
                   onChangeText={(text) => {
                     // Strict UPI business logic: zero spaces allowed anywhere
@@ -270,22 +684,22 @@ export const SettingsScreen: React.FC = () => {
                 </TouchableOpacity>
               </View>
             ) : (
-              <View style={styles.upiDisplayRow}>
+              <View style={[styles.upiDisplayRow, { borderTopColor: colors.borderSubtle }]}>
                 <View style={styles.upiTextCol}>
-                  <Text style={styles.upiLabel}>UPI ID:</Text>
-                  <Text style={styles.upiValue} numberOfLines={1}>
+                  <Text style={[styles.upiLabel, { color: colors.inkTertiary }]}>UPI ID:</Text>
+                  <Text style={[styles.upiValue, { color: colors.inkPrimary }]} numberOfLines={1}>
                     {profile?.upiId ? profile.upiId : 'Not configured (Tap Edit to add)'}
                   </Text>
                 </View>
 
                 {profile?.upiId ? (
                   <TouchableOpacity
-                    style={styles.qrButton}
+                    style={[styles.qrButton, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}
                     onPress={() => setShowQrModal(true)}
                     activeOpacity={0.7}
                   >
-                    <QrCodeIcon size={16} color="#4F46E5" />
-                    <Text style={styles.qrButtonText}>View QR</Text>
+                    <QrCodeIcon size={16} color={colors.brandPrimary} />
+                    <Text style={[styles.qrButtonText, { color: colors.brandPrimary }]}>View QR</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -310,53 +724,177 @@ export const SettingsScreen: React.FC = () => {
             />
           </View>
 
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 12 }]}>
+            <View style={styles.rowTextCol}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Privacy Mode (Hide Balances)</Text>
+              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
+                Mask ₹ amounts as ₹•••• • Hold any amount 2s to peek
+              </Text>
+            </View>
+            <Switch
+              value={privacyMode}
+              onValueChange={handleTogglePrivacyMode}
+              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 12 }]}>
+            <View style={styles.rowTextCol}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Biometric Unlock</Text>
+              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
+                Allow Fingerprint / Face ID with PIN Lock
+              </Text>
+            </View>
+            <Switch
+              value={biometricEnabled}
+              onValueChange={handleToggleBiometric}
+              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={{ paddingVertical: 10 }}>
+            <Text style={[styles.infoKey, { color: colors.inkSecondary, marginBottom: 8 }]}>
+              Auto-Lock Timeout
+            </Text>
+            <View style={styles.splitPillsRow}>
+              {([
+                { key: 'immediate', label: 'Immediate' },
+                { key: '1m', label: 'After 1 min' },
+                { key: '5m', label: 'After 5 min' },
+              ] as Array<{ key: 'immediate' | '1m' | '5m'; label: string }>).map((opt) => {
+                const active = autoLockTimeout === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[
+                      styles.splitPrefPill,
+                      {
+                        backgroundColor: active ? colors.brandTint : colors.surface2,
+                        borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                      },
+                    ]}
+                    onPress={() => void handleSelectAutoLockTimeout(opt.key)}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={[
+                        styles.splitPrefPillText,
+                        { color: active ? colors.brandPrimary : colors.inkSecondary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
           {isAppLockEnabled && (
-            <TouchableOpacity
-              style={styles.actionPill}
-              onPress={() => navigation.navigate('AppLockScreen', { mode: 'change' })}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.actionPillText}>🔑 Change 4-Digit PIN</Text>
-            </TouchableOpacity>
+            <View style={{ gap: 8, marginTop: 12 }}>
+              <TouchableOpacity
+                style={[styles.actionPill, { marginTop: 0 }]}
+                onPress={() => navigation.navigate('AppLockScreen', { mode: 'change' })}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.actionPillText}>🔑 Change 4-Digit PIN</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
-          <View style={styles.securityNoticeRow}>
+          <TouchableOpacity
+            style={[
+              styles.actionPill,
+              {
+                marginTop: 10,
+                backgroundColor: isDarkMode ? '#1E293B' : '#FEF2F2',
+                borderColor: isDarkMode ? '#334155' : '#FECACA',
+              },
+            ]}
+            onPress={handleResetAppLock}
+            activeOpacity={0.7}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <ResetArrowIcon size={16} color={isDarkMode ? '#FCA5A5' : '#DC2626'} />
+              <Text style={[styles.actionPillText, { color: isDarkMode ? '#FCA5A5' : '#DC2626' }]}>
+                Reset App Lock
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <View
+            style={[
+              styles.securityNoticeRow,
+              { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 },
+            ]}
+          >
             <Text style={styles.securityNoticeIcon}>🛡️</Text>
-            <Text style={[styles.securityNoticeText, isDarkMode && styles.textSecondaryDark]}>
-              100% on-device SQLite database. Zero third-party trackers or ads.
+            <Text style={[styles.securityNoticeText, { color: colors.inkSecondary }]}>
+              Your data stays privately on your phone. No ads or tracking.
             </Text>
           </View>
         </View>
 
         {/* 3. Preferences */}
-        <View style={[styles.sectionCard, isDarkMode && styles.cardDark]}>
-          <Text style={[styles.sectionTitle, isDarkMode && styles.textPrimaryDark]}>Preferences</Text>
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <Text
+            style={[
+              styles.sectionTitle,
+              { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold },
+            ]}
+          >
+            Preferences
+          </Text>
 
-          {/* Night Mode Toggle Bar */}
-          <View style={[styles.settingRow, isDarkMode && styles.settingRowDark]}>
-            <View style={styles.rowTextCol}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={[styles.rowLabel, isDarkMode && styles.textPrimaryDark]}>
-                  {isDarkMode ? '🌙 Night Mode' : '☀️ Light Mode'}
+          {/* App Theme Selector (Light / Walnut & Linen / Dark) */}
+          <View style={{ marginBottom: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>App Theme</Text>
+              <View style={[styles.themeBadge, { backgroundColor: colors.brandTint }]}>
+                <Text style={[styles.themeBadgeText, { color: colors.brandPrimary }]}>
+                  {themeMode === 'walnut' ? 'WALNUT & LINEN' : themeMode === 'dark' ? 'DARK ACTIVE' : 'LIGHT ACTIVE'}
                 </Text>
-                <View style={[styles.themeBadge, { backgroundColor: isDarkMode ? '#1E293B' : '#FEF3C7' }]}>
-                  <Text style={[styles.themeBadgeText, { color: isDarkMode ? '#38BDF8' : '#D97706' }]}>
-                    {isDarkMode ? 'DARK ACTIVE' : 'LIGHT ACTIVE'}
-                  </Text>
-                </View>
               </View>
-              <Text style={[styles.rowSub, isDarkMode && styles.textSecondaryDark]}>
-                {isDarkMode
-                  ? 'High-contrast dark UI enabled for night accounting'
-                  : 'Clean neo-brutalist light theme with paper canvas'}
-              </Text>
             </View>
-            <Switch
-              value={isDarkMode}
-              onValueChange={toggleTheme}
-              trackColor={{ false: '#CBD5E1', true: '#6366F1' }}
-              thumbColor={isDarkMode ? '#38BDF8' : '#FFFFFF'}
-            />
+            <View style={styles.themeGrid}>
+              {THEME_OPTIONS.map((opt) => {
+                const selected = themeMode === opt.mode;
+                return (
+                  <TouchableOpacity
+                    key={opt.mode}
+                    onPress={() => setThemeMode(opt.mode)}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.themeOptionCard,
+                      {
+                        backgroundColor: selected ? colors.brandTint : colors.surface2,
+                        borderColor: selected ? colors.brandPrimary : colors.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <View style={styles.swatchPair}>
+                      <View style={[styles.swatchDot, { backgroundColor: opt.bgDot, borderColor: colors.borderSubtle }]} />
+                      <View style={[styles.swatchDot, styles.swatchDotOverlap, { backgroundColor: opt.inkDot, borderColor: colors.surface1 }]} />
+                    </View>
+                    <Text
+                      style={[
+                        styles.themeOptionTitle,
+                        { color: selected ? colors.brandPrimary : colors.inkPrimary, fontSize: 11.5 },
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {opt.label}
+                    </Text>
+                    <Text style={[styles.themeOptionSub, { color: colors.inkTertiary }]} numberOfLines={1}>
+                      {opt.subtitle}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
 
           <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
@@ -369,73 +907,52 @@ export const SettingsScreen: React.FC = () => {
             </Text>
 
             <View style={{ gap: 10, marginTop: 8 }}>
-              <TouchableOpacity
-                style={[
-                  styles.engineCard,
-                  isDarkMode && styles.engineCardDark,
-                  (profile?.settlementEngine || 'classic') === 'classic' && styles.engineCardActive,
-                ]}
-                onPress={() => handleSelectSettlementEngine('classic')}
-                activeOpacity={0.8}
-              >
-                <View style={styles.engineHeaderRow}>
-                  <Text
-                    style={[
-                      styles.engineTitle,
-                      isDarkMode && styles.textPrimaryDark,
-                      (profile?.settlementEngine || 'classic') === 'classic' && styles.engineTitleActive,
-                    ]}
+              {SETTLEMENT_ENGINE_OPTIONS.map((opt) => {
+                const isActive = (profile?.settlementEngine || 'classic') === opt.mode;
+                return (
+                  <AccordionItem
+                    key={opt.mode}
+                    title={opt.title}
+                    isActiveCard={isActive}
+                    isDarkMode={isDarkMode}
+                    headerRight={
+                      <TouchableOpacity
+                        style={isActive ? styles.activeEngineBadge : styles.inactiveEngineBadge}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          void handleSelectSettlementEngine(opt.mode);
+                        }}
+                        activeOpacity={0.75}
+                      >
+                        <Text
+                          style={
+                            isActive
+                              ? styles.activeEngineBadgeText
+                              : styles.inactiveEngineBadgeText
+                          }
+                        >
+                          {isActive ? 'ACTIVE' : 'SELECT'}
+                        </Text>
+                      </TouchableOpacity>
+                    }
                   >
-                    ⚡ Classic (Recommended)
-                  </Text>
-                  {(profile?.settlementEngine || 'classic') === 'classic' ? (
-                    <View style={styles.activeEngineBadge}>
-                      <Text style={styles.activeEngineBadgeText}>ACTIVE</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.inactiveEngineBadge}>
-                      <Text style={styles.inactiveEngineBadgeText}>SELECT</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.engineDesc, isDarkMode && styles.textSecondaryDark]}>
-                  Direct Pairwise Bilateral Netting. Settle directly with whoever paid for each expense. Matches personal ledger hisaab.
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.engineCard,
-                  isDarkMode && styles.engineCardDark,
-                  profile?.settlementEngine === 'advance' && styles.engineCardActive,
-                ]}
-                onPress={() => handleSelectSettlementEngine('advance')}
-                activeOpacity={0.8}
-              >
-                <View style={styles.engineHeaderRow}>
-                  <Text
-                    style={[
-                      styles.engineTitle,
-                      isDarkMode && styles.textPrimaryDark,
-                      profile?.settlementEngine === 'advance' && styles.engineTitleActive,
-                    ]}
-                  >
-                    🧠 Advance (Debt Minimization)
-                  </Text>
-                  {profile?.settlementEngine === 'advance' ? (
-                    <View style={styles.activeEngineBadge}>
-                      <Text style={styles.activeEngineBadgeText}>ACTIVE</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.inactiveEngineBadge}>
-                      <Text style={styles.inactiveEngineBadgeText}>SELECT</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.engineDesc, isDarkMode && styles.textSecondaryDark]}>
-                  Splitwise-style Greedy Heap algorithm. Minimizes the total number of cross-member payments across the whole group.
-                </Text>
-              </TouchableOpacity>
+                    <Text style={[styles.engineDesc, isDarkMode && styles.textSecondaryDark]}>
+                      {opt.description}
+                    </Text>
+                    {!isActive && (
+                      <TouchableOpacity
+                        style={styles.accordionSelectBtn}
+                        onPress={() => void handleSelectSettlementEngine(opt.mode)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.accordionSelectBtnText}>
+                          Use {opt.shortName} Engine
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </AccordionItem>
+                );
+              })}
             </View>
           </View>
 
@@ -454,80 +971,314 @@ export const SettingsScreen: React.FC = () => {
 
           <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
 
-          <View style={styles.infoRow}>
-            <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Default Split</Text>
-            <Text style={[styles.infoVal, isDarkMode && styles.textPrimaryDark]}>Equal Split</Text>
+          <View style={{ paddingVertical: 6 }}>
+            <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark, { marginBottom: 8 }]}>
+              Default Split Method (Groups)
+            </Text>
+            <View style={styles.splitPillsRow}>
+              {([
+                { key: 'equal', label: 'Equal (=)' },
+                { key: 'percentage', label: 'Percent (%)' },
+                { key: 'custom', label: 'Custom (₹)' },
+              ] as Array<{ key: SplitType; label: string }>).map((opt) => {
+                const active = (profile?.defaultSplitMethod || 'equal') === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[
+                      styles.splitPrefPill,
+                      {
+                        backgroundColor: active ? colors.brandTint : colors.surface2,
+                        borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                      },
+                    ]}
+                    onPress={() => void handleSelectDefaultSplit(opt.key)}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[
+                        styles.splitPrefPillText,
+                        { color: active ? colors.brandPrimary : colors.inkSecondary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
 
           <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
 
-          <View style={styles.infoRow}>
-            <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Storage Engine</Text>
-            <Text style={[styles.infoVal, isDarkMode && styles.textPrimaryDark]}>Local SQLite</Text>
+          <View style={{ paddingVertical: 6 }}>
+            <Text style={[styles.infoKey, { color: colors.inkSecondary, marginBottom: 8 }]}>
+              WhatsApp Reminder Tone
+            </Text>
+            <View style={styles.splitPillsRow}>
+              {([
+                { key: 'polite', label: 'Polite' },
+                { key: 'short', label: 'Short' },
+                { key: 'formal', label: 'Formal' },
+              ] as Array<{ key: 'polite' | 'short' | 'formal'; label: string }>).map((opt) => {
+                const active = reminderTone === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[
+                      styles.splitPrefPill,
+                      {
+                        backgroundColor: active ? colors.brandTint : colors.surface2,
+                        borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                      },
+                    ]}
+                    onPress={() => void handleSelectReminderTone(opt.key)}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={[
+                        styles.splitPrefPillText,
+                        { color: active ? colors.brandPrimary : colors.inkSecondary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10 }]}>
+            <View style={styles.rowTextCol}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Include UPI ID in Reminders</Text>
+              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
+                Append your UPI payment handle to WhatsApp nudges
+              </Text>
+            </View>
+            <Switch
+              value={includeUpiInReminders}
+              onValueChange={handleToggleIncludeUpi}
+              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10 }]}>
+            <View style={styles.rowTextCol}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Haptic Feedback</Text>
+              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
+                Tactile vibration on numpad & ZERO actions
+              </Text>
+            </View>
+            <Switch
+              value={hapticsEnabled}
+              onValueChange={handleToggleHaptics}
+              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.infoRow, { paddingTop: 10 }]}>
+            <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Data Storage</Text>
+            <Text style={[styles.infoVal, isDarkMode && styles.textPrimaryDark]}>Saved on this device</Text>
           </View>
         </View>
 
-        {/* 4. Data & Optimization */}
-        <View style={[styles.sectionCard, isDarkMode && styles.cardDark]}>
-          <Text style={[styles.sectionTitle, isDarkMode && styles.textPrimaryDark]}>Data & Maintenance</Text>
+        {/* 4. Cloud Sync & Account Controls */}
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Cloud Sync & Account Controls</Text>
 
           <View style={styles.infoRow}>
-            <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Connection Status</Text>
-            <View style={styles.statusPill}>
-              <Text style={styles.statusPillText}>
+            <Text style={[styles.infoKey, { color: colors.inkSecondary }]}>Connection Status</Text>
+            <View style={[styles.statusPill, { backgroundColor: colors.assetBg, borderColor: colors.borderSubtle }]}>
+              <Text style={[styles.statusPillText, { color: colors.assetPrimary }]}>
                 {isOnline ? '● Online' : '○ Offline Mode'}
               </Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.optimizeBtn}
-            onPress={handleOptimizeLedger}
-            disabled={isOptimizing}
-            activeOpacity={0.8}
-          >
-            {isOptimizing ? (
-              <ActivityIndicator size="small" color="#4F46E5" />
-            ) : (
-              <Text style={styles.optimizeBtnText}>⚡ Back Up & Optimize Ledger</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* 5. Backup & Recovery */}
-        <View style={[styles.sectionCard, isDarkMode && styles.cardDark]}>
-          <Text style={[styles.sectionTitle, isDarkMode && styles.textPrimaryDark]}>Backup & Recovery</Text>
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           <View style={styles.infoRow}>
-            <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Google Recovery</Text>
-            <Text style={[styles.infoVal, { color: '#059669', fontWeight: '700' }]}>
-              Optional & Encrypted
+            <Text style={[styles.infoKey, { color: colors.inkSecondary }]}>Pending Sync Queue</Text>
+            <Text
+              style={[
+                styles.infoVal,
+                { color: pendingSyncCount > 0 ? colors.brandPrimary : colors.assetPrimary },
+              ]}
+            >
+              {pendingSyncCount === 0
+                ? '✓ All synced'
+                : `${pendingSyncCount} change${pendingSyncCount === 1 ? '' : 's'} pending`}
             </Text>
           </View>
 
-          <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
-
-          <View style={styles.infoRow}>
-            <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Cloud Retention</Text>
-            <Text style={[styles.infoVal, isDarkMode && styles.textPrimaryDark]}>12 Months (Local is Permanent)</Text>
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10 }]}>
+            <View style={styles.rowTextCol}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Automatic Background Sync</Text>
+              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
+                Sync ledger deltas automatically when online
+              </Text>
+            </View>
+            <Switch
+              value={autoSyncEnabled}
+              onValueChange={handleToggleAutoSync}
+              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
           </View>
 
-          <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
+          <StatusPill
+            labels={{
+              idle: '⚡ Back Up & Optimize Ledger',
+              loading: 'Optimizing & Syncing…',
+              success: 'Ledger Synced',
+            }}
+            onPress={handleOptimizeLedger}
+            style={{ marginTop: 12 }}
+          />
+
+          {(profile?.authMode === 'google' || !!profile?.googleEmail) && (
+            <View style={{ marginTop: 12, gap: 8 }}>
+              <View style={styles.infoRow}>
+                <Text style={[styles.infoKey, { color: colors.inkSecondary }]}>Linked Account</Text>
+                <Text style={[styles.infoVal, { color: colors.inkPrimary }]} numberOfLines={1}>
+                  {profile?.googleEmail || 'Cloud Linked'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={[
+                  styles.actionPill,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, marginTop: 0 },
+                ]}
+                onPress={handleDisconnectGoogle}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionPillText, { color: colors.liabilityPrimary }]}>
+                  Switch / Disconnect Google Account
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        {/* 5. Backup & Recovery */}
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <View style={styles.backupHeaderRow}>
+            <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 0 }]}>
+              Backup & Recovery
+            </Text>
+            <View style={[styles.backupBadge, { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary }]}>
+              <Text style={[styles.backupBadgeText, { color: colors.assetPrimary }]}>E2E ENCRYPTED</Text>
+            </View>
+          </View>
+
+          <View style={[styles.backupMetaBox, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+            <View style={styles.backupMetaRow}>
+              <Text style={[styles.infoKey, { color: colors.inkSecondary }]}>Google Recovery</Text>
+              <Text style={[styles.infoVal, { color: colors.assetPrimary, fontWeight: '700' }]}>
+                Optional & Encrypted
+              </Text>
+            </View>
+
+            <View style={[styles.divider, isDarkMode && styles.dividerDark, { marginVertical: 8 }]} />
+
+            <View style={styles.backupMetaRow}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={[styles.infoKey, { color: colors.inkSecondary }]}>Cloud Retention</Text>
+                <Text style={[styles.backupMetaSub, { color: colors.inkTertiary }]}>
+                  Local ledger backup is permanent
+                </Text>
+              </View>
+              <View style={[styles.retentionChip, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+                <Text style={[styles.retentionChipText, { color: colors.inkPrimary }]}>12 Months</Text>
+              </View>
+            </View>
+          </View>
 
           <TouchableOpacity
-            style={[styles.actionPill, { marginTop: 6, marginBottom: 8 }]}
+            style={[
+              styles.backupActionBtn,
+              styles.backupActionPrimary,
+              { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+            ]}
             onPress={() => navigation.navigate('BackupRecovery')}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
           >
-            <Text style={styles.actionPillText}>☁️ Manage Google Backup & Cloud Sync</Text>
+            <View style={[styles.backupActionIconBox, { backgroundColor: colors.surface1, borderColor: colors.brandPrimary }]}>
+              <Text style={styles.backupActionEmoji}>☁️</Text>
+            </View>
+            <View style={styles.backupActionTextCol}>
+              <Text style={[styles.backupActionTitle, { color: colors.brandPrimary }]} numberOfLines={1}>
+                Google Backup & Cloud Sync
+              </Text>
+              <Text style={[styles.backupActionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                Configure encrypted cloud recovery
+              </Text>
+            </View>
+            <Text style={[styles.backupActionChevron, { color: colors.brandPrimary }]}>›</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionPill, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', borderColor: isDarkMode ? '#334155' : '#CBD5E1' }]}
+            style={[
+              styles.backupActionBtn,
+              styles.backupActionSecondary,
+              { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+            ]}
             onPress={() => navigation.navigate('RestoreBackup')}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
           >
-            <Text style={[styles.actionPillText, { color: isDarkMode ? '#94A3B8' : '#334155' }]}>📥 Restore / Import Data</Text>
+            <View style={[styles.backupActionIconBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+              <Text style={styles.backupActionEmoji}>📥</Text>
+            </View>
+            <View style={styles.backupActionTextCol}>
+              <Text style={[styles.backupActionTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
+                Restore / Import Data
+              </Text>
+              <Text style={[styles.backupActionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                Recover from JSON or backup file
+              </Text>
+            </View>
+            <Text style={[styles.backupActionChevron, { color: colors.inkTertiary }]}>›</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* 6. Data & Danger Zone */}
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Data & Danger Zone</Text>
+
+          <TouchableOpacity
+            style={[
+              styles.actionPill,
+              { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, marginTop: 0, marginBottom: 10 },
+            ]}
+            onPress={handleFullJsonExport}
+            disabled={isExportingJson}
+            activeOpacity={0.75}
+          >
+            {isExportingJson ? (
+              <ActivityIndicator size="small" color={colors.brandPrimary} />
+            ) : (
+              <Text style={[styles.actionPillText, { color: colors.brandPrimary }]}>
+                📦 1-Tap Full Export (JSON)
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.actionPill,
+              { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary, marginTop: 0 },
+            ]}
+            onPress={handleResetLocalData}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.actionPillText, { color: colors.liabilityPrimary }]}>
+              ⚠️ Reset All Local Data
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -536,32 +1287,45 @@ export const SettingsScreen: React.FC = () => {
           <Text style={[styles.sectionTitle, isDarkMode && styles.textPrimaryDark]}>About KhataCircle</Text>
           <View style={styles.aboutRow}>
             <KhataCircleLogo size={36} textSize={18} />
-            <Text style={[styles.appVersion, isDarkMode && styles.textSecondaryDark]}>Version 2.0.0 (Local-First)</Text>
+            <Text style={[styles.appVersion, isDarkMode && styles.textSecondaryDark]}>Version 2.0.0</Text>
           </View>
           <Text style={[styles.appDesc, isDarkMode && styles.textSecondaryDark]}>
-            Offline-first personal ledger and shared Circles expense manager. Zero login or passwords required.
+            Simple personal ledger and shared expense tracker that works offline anytime.
           </Text>
+
+          <TouchableOpacity
+            style={[
+              styles.backupActionBtn,
+              styles.backupActionPrimary,
+              { marginTop: 12, marginBottom: 0, backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+            ]}
+            onPress={() => navigation.navigate('FeaturesGuide')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.backupActionIconBox, { backgroundColor: colors.surface1, borderColor: colors.brandPrimary }]}>
+              <Text style={styles.backupActionEmoji}>✨</Text>
+            </View>
+            <View style={styles.backupActionTextCol}>
+              <Text style={[styles.backupActionTitle, { color: colors.brandPrimary }]} numberOfLines={1}>
+                Explore All Features & Guide
+              </Text>
+              <Text style={[styles.backupActionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                5 engines, swipes, privacy peek, offline, QR & exports
+              </Text>
+            </View>
+            <Text style={[styles.backupActionChevron, { color: colors.brandPrimary }]}>›</Text>
+          </TouchableOpacity>
         </View>
 
         {/* 6. On-Device Identity Info */}
         <View style={[styles.deviceNoticeBox, isDarkMode && styles.deviceNoticeBoxDark]}>
           <Text style={[styles.deviceNoticeText, isDarkMode && styles.textSecondaryDark]}>
-            This installation is bound to your device ({profile?.shortId || 'KC-LOCAL'}). KhataCircle uses decentralized Circle codes and QR verification instead of traditional cloud logins.
+            Device ID: {profile?.shortId || 'KC-LOCAL'} • Share and join groups easily using Circle codes or QR.
           </Text>
         </View>
 
-        {/* Author Credit Footer */}
-        <View style={styles.authorFooter}>
-          <Text style={[styles.authorFooterText, isDarkMode && styles.textSecondaryDark]}>
-            Created ❤️ by{' '}
-            <Text
-              style={styles.authorLink}
-              onPress={() => Linking.openURL('https://krishnamohandeo.netlify.app')}
-            >
-              Krishna
-            </Text>
-          </Text>
-        </View>
+        {/* Verified Creator Watermark Footer */}
+        <CreatorBadge />
       </ScrollView>
 
       {/* UPI QR Code Modal */}
@@ -570,6 +1334,20 @@ export const SettingsScreen: React.FC = () => {
         onClose={() => setShowQrModal(false)}
         upiId={isEditingProfile && editUpi.trim() ? editUpi.trim() : profile?.upiId || ''}
         name={isEditingProfile && editName.trim() ? editName.trim() : profile?.displayName}
+      />
+
+      <PinPromptModal
+        visible={showDisableLockPinModal}
+        title="Disable App Lock"
+        subtitle="Enter your current 4-digit PIN to disable App Lock protection."
+        confirmLabel="Disable Lock"
+        onSuccess={async () => {
+          if (!app) return;
+          await app.appLock.disableAppLock();
+          setIsAppLockEnabled(false);
+          Alert.alert('App PIN Lock', 'PIN security has been disabled.');
+        }}
+        onClose={() => setShowDisableLockPinModal(false)}
       />
     </View>
   );
@@ -935,6 +1713,100 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 6,
   },
+  backupHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  backupBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  backupBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  backupMetaBox: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  backupMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backupMetaSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  retentionChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  retentionChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  backupActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1.5,
+    ...theme.brutal.shadowSm,
+  },
+  backupActionPrimary: {
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 14,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 0,
+    marginBottom: 10,
+  },
+  backupActionSecondary: {
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
+  },
+  backupActionIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  backupActionEmoji: {
+    fontSize: 16,
+  },
+  backupActionTextCol: {
+    flex: 1,
+  },
+  backupActionTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  backupActionSub: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  backupActionChevron: {
+    fontSize: 20,
+    fontWeight: '700',
+    marginLeft: 8,
+  },
   statusPillText: {
     fontSize: 11,
     fontWeight: '700',
@@ -1064,6 +1936,88 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: 10,
     fontWeight: '700',
+  },
+  accordionSelectBtn: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#4F46E5',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  themeGrid: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  themeOptionCard: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  swatchPair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  swatchDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+  },
+  swatchDotOverlap: {
+    marginLeft: -6,
+  },
+  themeOptionTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  themeOptionSub: {
+    fontSize: 10,
+    fontWeight: '500',
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  accordionSelectBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  splitPillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  splitPrefPill: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  splitPrefPillDark: {
+    backgroundColor: '#1E293B',
+    borderColor: '#334155',
+  },
+  splitPrefPillActive: {
+    backgroundColor: '#EEF2FF',
+    borderColor: '#4F46E5',
+  },
+  splitPrefPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  splitPrefPillTextActive: {
+    color: '#4338CA',
+    fontWeight: '800',
   },
   authorFooter: {
     marginTop: 20,

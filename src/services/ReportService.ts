@@ -10,131 +10,391 @@ import { CustomerAnalyticsSummary } from './CustomerAnalyticsEngine';
 import { CircleAnalyticsSummary } from './CircleAnalyticsEngine';
 import { PersonalTransaction, GroupExpense } from '../types/index';
 import { formatCurrency } from '../utils/money';
+import { getWatermarkPayload } from '../core/CreatorWatermark';
+
+function escapeHtml(val: string | number | null | undefined): string {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatStatementDateTime(isoDate: string): { date: string; time: string } {
+  try {
+    const d = new Date(isoDate);
+    if (isNaN(d.getTime())) return { date: isoDate || '—', time: '' };
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = months[d.getMonth()] || '';
+    const year = d.getFullYear();
+
+    let hrs = d.getHours();
+    const mins = String(d.getMinutes()).padStart(2, '0');
+    const ampm = hrs >= 12 ? 'PM' : 'AM';
+    hrs = hrs % 12 || 12;
+
+    return {
+      date: `${day} ${month} ${year}`,
+      time: `${String(hrs).padStart(2, '0')}:${mins} ${ampm}`,
+    };
+  } catch {
+    return { date: isoDate || '—', time: '' };
+  }
+}
+
+async function printHtmlOnWebIframe(html: string): Promise<void> {
+  if (typeof document === 'undefined') return;
+
+  await new Promise<void>((resolve) => {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+
+    const cleanup = () => {
+      setTimeout(() => {
+        try {
+          if (iframe.parentNode) {
+            iframe.parentNode.removeChild(iframe);
+          }
+        } catch {
+          // ignore cleanup errors
+        }
+        resolve();
+      }, 400);
+    };
+
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        // Fallback ignored
+      } finally {
+        cleanup();
+      }
+    };
+
+    document.body.appendChild(iframe);
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(html);
+      doc.close();
+    } else {
+      cleanup();
+    }
+  });
+}
 
 export class ReportService {
   /**
-   * Generate Customer Ledger PDF Report
+   * Build clean, print-ready HTML for Customer Account Statement PDF
    */
-  static async generateCustomerPdfReport(params: {
+  static buildCustomerStatementHtml(params: {
     customerName: string;
     phoneNumber?: string;
+    shopName?: string;
+    ownerName?: string;
     periodLabel: string;
     analytics: CustomerAnalyticsSummary;
     transactions: PersonalTransaction[];
-  }): Promise<string> {
-    const { customerName, phoneNumber, periodLabel, analytics, transactions } = params;
+  }): string {
+    const {
+      customerName,
+      phoneNumber,
+      shopName,
+      ownerName,
+      periodLabel,
+      analytics,
+      transactions,
+    } = params;
 
-    const netStatusText =
-      analytics.netBalance > 0
-        ? `Customer Owes You ${formatCurrency(analytics.netBalance)}`
-        : analytics.netBalance < 0
-        ? `You Owe Customer ${formatCurrency(Math.abs(analytics.netBalance))}`
-        : 'All Settled (₹0.00)';
+    const isPositive = analytics.netBalance > 0;
+    const isNegative = analytics.netBalance < 0;
+    const netColor = isPositive ? '#059669' : isNegative ? '#DC2626' : '#475569';
+    const netBg = isPositive ? '#ECFDF5' : isNegative ? '#FEF2F2' : '#F1F5F9';
+    const netBorder = isPositive ? '#A7F3D0' : isNegative ? '#FECACA' : '#CBD5E1';
+    const netStatusText = isPositive
+      ? `You Will Receive ${formatCurrency(analytics.netBalance)}`
+      : isNegative
+      ? `You Need To Pay ${formatCurrency(Math.abs(analytics.netBalance))}`
+      : 'All Settled (₹0.00)';
 
-    const sortedTransactions = [...transactions].sort((a, b) => {
-      const dateDiff = new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime();
+    // Sort chronologically (oldest first) to compute accurate running balances
+    const chronological = [...transactions].sort((a, b) => {
+      const dateDiff = new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime();
       if (dateDiff !== 0) return dateDiff;
-      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
     });
 
-    const rowsHtml = sortedTransactions
-      .map((t) => {
+    let running = 0;
+    const rowsHtml = chronological
+      .map((t, index) => {
         const isGave = t.type === 'gave';
-        const color = isGave ? '#EF4444' : '#10B981';
-        const typeLabel = isGave ? 'You Gave' : 'You Received';
-        const dateStr = t.transactionDate ? t.transactionDate.split('T')[0] : '';
+        running += isGave ? t.amount : -t.amount;
+        const { date, time } = formatStatementDateTime(t.transactionDate);
+
+        const noteParts: string[] = [];
+        noteParts.push(escapeHtml(t.note || (isGave ? 'Payment Given' : 'Payment Received')));
+        if (t.shopBusinessName) {
+          noteParts.push(`<div class="shop-tag">${escapeHtml(t.shopBusinessName)}</div>`);
+        }
+
+        const runAbs = formatCurrency(Math.abs(running));
+        const runSuffix = running > 0 ? ' Dr' : running < 0 ? ' Cr' : '';
+        const runColor = running > 0 ? '#059669' : running < 0 ? '#DC2626' : '#475569';
+
         return `
-          <tr>
-            <td style="padding: 10px 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; color: #334155;">${dateStr}</td>
-            <td style="padding: 10px 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; font-weight: 600; color: ${color};">${typeLabel}</td>
-            <td style="padding: 10px 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; font-weight: 700; text-align: right; color: ${color};">${formatCurrency(t.amount)}</td>
-            <td style="padding: 10px 12px; border-bottom: 1px solid #E2E8F0; font-size: 12px; color: #64748B;">${t.note || '—'}</td>
+          <tr class="${index % 2 === 1 ? 'alt-row' : ''}">
+            <td class="col-idx">${index + 1}</td>
+            <td class="col-date">
+              <div class="dt-main">${escapeHtml(date)}</div>
+              <div class="dt-sub">${escapeHtml(time)}</div>
+            </td>
+            <td class="col-note">${noteParts.join('')}</td>
+            <td class="col-amt col-dr">${isGave ? formatCurrency(t.amount) : '—'}</td>
+            <td class="col-amt col-cr">${!isGave ? formatCurrency(t.amount) : '—'}</td>
+            <td class="col-bal" style="color: ${runColor};">${runAbs}${runSuffix}</td>
           </tr>
         `;
       })
       .join('');
 
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8" />
-        <title>Customer Ledger Report — ${customerName}</title>
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A; margin: 0; padding: 28px; background: #FFF; }
-          .header { border-bottom: 2px solid #4F46E5; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
-          .logo { font-size: 24px; font-weight: 800; color: #4F46E5; }
-          .subtitle { font-size: 12px; color: #64748B; margin-top: 4px; }
-          .report-info { text-align: right; font-size: 12px; color: #64748B; }
-          .badge-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px; margin-bottom: 24px; }
-          .grid-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
-          .stat-card { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; }
-          .stat-label { font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; }
-          .stat-value { font-size: 18px; font-weight: 800; margin-top: 4px; }
-          .table-header { background: #F1F5F9; font-weight: 700; font-size: 12px; color: #475569; text-transform: uppercase; }
-          table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-          th { padding: 10px 12px; text-align: left; }
-          .footer { margin-top: 36px; border-top: 1px solid #E2E8F0; padding-top: 12px; font-size: 11px; color: #94A3B8; text-align: center; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div>
-            <div class="logo">KhataCircle</div>
-            <div class="subtitle">Personal Customer Ledger Statement</div>
-          </div>
-          <div class="report-info">
-            <div><strong>Customer:</strong> ${customerName} ${phoneNumber ? `(${phoneNumber})` : ''}</div>
-            <div><strong>Period:</strong> ${periodLabel}</div>
-            <div><strong>Generated:</strong> ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
-          </div>
-        </div>
+    const generatedAt = formatStatementDateTime(new Date().toISOString());
+    const wm = getWatermarkPayload();
 
-        <div class="badge-box">
-          <div style="font-size: 14px; font-weight: 700; color: #0F172A;">Net Balance Standing: <span style="color: ${analytics.netBalance >= 0 ? '#10B981' : '#EF4444'};">${netStatusText}</span></div>
-          <div class="grid-summary">
-            <div class="stat-card">
-              <div class="stat-label">Total You Gave</div>
-              <div class="stat-value" style="color: #EF4444;">${formatCurrency(analytics.totalGave)}</div>
-              <div style="font-size: 11px; color: #64748B;">${analytics.gaveCount} entries</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label">Total You Received</div>
-              <div class="stat-value" style="color: #10B981;">${formatCurrency(analytics.totalGot)}</div>
-              <div style="font-size: 11px; color: #64748B;">${analytics.gotCount} entries</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label">Transactions</div>
-              <div class="stat-value" style="color: #0F172A;">${analytics.transactionCount}</div>
-              <div style="font-size: 11px; color: #64748B;">Avg: ${formatCurrency(analytics.averageTransaction)}</div>
-            </div>
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="author" content="${escapeHtml(wm.author)}" />
+  <meta name="x-kc-sig" content="${escapeHtml(wm.signature)}" />
+  <title>${escapeHtml(customerName)} — KhataCircle Statement</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #0F172A;
+      margin: 0;
+      padding: 20px;
+      background: #FFFFFF;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .header-table { width: 100%; border-collapse: collapse; border-bottom: 2px solid #4F46E5; padding-bottom: 12px; margin-bottom: 16px; }
+    .brand-title { font-size: 22px; font-weight: 800; color: #4F46E5; letter-spacing: -0.4px; margin: 0; }
+    .brand-sub { font-size: 10.5px; font-weight: 700; color: #64748B; letter-spacing: 0.8px; text-transform: uppercase; margin-top: 2px; }
+    .meta-right { text-align: right; vertical-align: top; font-size: 11px; color: #475569; }
+    .period-pill { display: inline-block; background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; padding: 3px 9px; border-radius: 999px; font-weight: 700; font-size: 10.5px; margin-bottom: 4px; }
+
+    .party-card { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+    .party-table { width: 100%; border-collapse: collapse; }
+    .party-label { font-size: 9.5px; font-weight: 800; color: #64748B; text-transform: uppercase; letter-spacing: 0.6px; }
+    .party-name { font-size: 16px; font-weight: 800; color: #0F172A; margin-top: 2px; }
+    .party-detail { font-size: 11px; color: #475569; margin-top: 2px; }
+
+    .summary-table { width: 100%; border-collapse: separate; border-spacing: 8px 0; margin: 0 -8px 16px -8px; }
+    .kpi-cell { width: 33.33%; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; vertical-align: top; }
+    .kpi-label { font-size: 9.5px; font-weight: 800; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-val { font-size: 16px; font-weight: 800; margin-top: 3px; }
+    .kpi-sub { font-size: 10px; color: #64748B; margin-top: 2px; }
+
+    .section-heading { font-size: 12px; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.6px; margin: 8px 0; }
+    table.ledger { width: 100%; border-collapse: collapse; border: 1px solid #CBD5E1; border-radius: 8px; overflow: hidden; }
+    table.ledger thead { display: table-header-group; }
+    table.ledger th { background: #F1F5F9; color: #334155; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; padding: 8px 9px; border-bottom: 1.5px solid #CBD5E1; text-align: left; }
+    table.ledger td { padding: 8px 9px; border-bottom: 1px solid #E2E8F0; vertical-align: top; font-size: 11px; }
+    table.ledger tr { page-break-inside: avoid; }
+    table.ledger tr.alt-row { background: #FAFAFC; }
+    .col-idx { width: 26px; color: #94A3B8; text-align: center; font-weight: 600; }
+    .col-date { width: 96px; white-space: nowrap; }
+    .dt-main { font-weight: 700; color: #1E293B; }
+    .dt-sub { font-size: 9.5px; color: #64748B; }
+    .col-note { color: #1E293B; font-weight: 500; }
+    .shop-tag { font-size: 9.5px; color: #64748B; margin-top: 2px; }
+    .col-amt { width: 84px; text-align: right; font-weight: 700; white-space: nowrap; }
+    .col-dr { color: #DC2626; }
+    .col-cr { color: #059669; }
+    .col-bal { width: 94px; text-align: right; font-weight: 800; white-space: nowrap; }
+    .totals-row td { background: #F1F5F9; border-top: 1.5px solid #94A3B8; font-weight: 800; font-size: 11.5px; padding: 9px; }
+
+    .footer { margin-top: 20px; border-top: 1px solid #E2E8F0; padding-top: 10px; font-size: 10px; color: #94A3B8; text-align: center; }
+  </style>
+</head>
+<body>
+  <table class="header-table">
+    <tr>
+      <td style="padding-bottom: 10px;">
+        <div class="brand-title">KhataCircle</div>
+        <div class="brand-sub">Customer Account Statement</div>
+      </td>
+      <td class="meta-right" style="padding-bottom: 10px;">
+        <div class="period-pill">${escapeHtml(periodLabel)}</div>
+        <div><strong>Generated:</strong> ${escapeHtml(generatedAt.date)} • ${escapeHtml(generatedAt.time)}</div>
+        ${ownerName ? `<div><strong>Prepared By:</strong> ${escapeHtml(ownerName)}</div>` : ''}
+      </td>
+    </tr>
+  </table>
+
+  <div class="party-card">
+    <table class="party-table">
+      <tr>
+        <td>
+          <div class="party-label">Account Holder / Customer</div>
+          <div class="party-name">${escapeHtml(customerName)}</div>
+          <div class="party-detail">
+            ${phoneNumber ? `Phone: ${escapeHtml(phoneNumber)}` : ''}
+            ${phoneNumber && shopName ? ' &bull; ' : ''}
+            ${shopName ? `Business: ${escapeHtml(shopName)}` : ''}
           </div>
-        </div>
+        </td>
+        <td style="text-align: right; vertical-align: middle;">
+          <div style="display: inline-block; background: ${netBg}; border: 1px solid ${netBorder}; color: ${netColor}; padding: 6px 12px; border-radius: 8px; font-weight: 800; font-size: 12px;">
+            ${escapeHtml(netStatusText)}
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
 
-        <h3 style="font-size: 16px; font-weight: 800; color: #0F172A; margin-bottom: 4px;">Transaction Details (${transactions.length})</h3>
-        <table>
-          <thead>
-            <tr class="table-header">
-              <th>Date</th>
-              <th>Type</th>
-              <th style="text-align: right;">Amount</th>
-              <th>Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml || '<tr><td colspan="4" style="text-align:center; padding: 20px; color: #94A3B8;">No transactions found for this period.</td></tr>'}
-          </tbody>
-        </table>
+  <table class="summary-table">
+    <tr>
+      <td class="kpi-cell">
+        <div class="kpi-label">Total You Gave (Dr)</div>
+        <div class="kpi-val" style="color: #DC2626;">${formatCurrency(analytics.totalGave)}</div>
+        <div class="kpi-sub">${analytics.gaveCount} ${analytics.gaveCount === 1 ? 'entry' : 'entries'}</div>
+      </td>
+      <td class="kpi-cell">
+        <div class="kpi-label">Total You Received (Cr)</div>
+        <div class="kpi-val" style="color: #059669;">${formatCurrency(analytics.totalGot)}</div>
+        <div class="kpi-sub">${analytics.gotCount} ${analytics.gotCount === 1 ? 'entry' : 'entries'}</div>
+      </td>
+      <td class="kpi-cell">
+        <div class="kpi-label">Net Period Balance</div>
+        <div class="kpi-val" style="color: ${netColor};">${formatCurrency(Math.abs(analytics.netBalance))}</div>
+        <div class="kpi-sub">${analytics.transactionCount} total entries</div>
+      </td>
+    </tr>
+  </table>
 
-        <div class="footer">
-          Generated securely on-device by KhataCircle • 100% Local-First Ledger Protection
-        </div>
-      </body>
-      </html>
-    `;
+  <div class="section-heading">Statement Entries (${chronological.length})</div>
+  <table class="ledger">
+    <thead>
+      <tr>
+        <th style="width: 26px; text-align: center;">#</th>
+        <th>Date &amp; Time</th>
+        <th>Particulars</th>
+        <th style="text-align: right;">You Gave (Dr)</th>
+        <th style="text-align: right;">You Got (Cr)</th>
+        <th style="text-align: right;">Balance</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml || '<tr><td colspan="6" style="text-align: center; padding: 20px; color: #94A3B8;">No transactions recorded in this period.</td></tr>'}
+      ${chronological.length > 0 ? `
+        <tr class="totals-row">
+          <td colspan="3" style="text-align: right; color: #334155;">Period Totals:</td>
+          <td class="col-amt col-dr">${formatCurrency(analytics.totalGave)}</td>
+          <td class="col-amt col-cr">${formatCurrency(analytics.totalGot)}</td>
+          <td class="col-bal" style="color: ${netColor};">${formatCurrency(Math.abs(analytics.netBalance))}${analytics.netBalance > 0 ? ' Dr' : analytics.netBalance < 0 ? ' Cr' : ''}</td>
+        </tr>
+      ` : ''}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    KhataCircle Ledger Statement &bull; Accurate On-Device Accounting &bull; Dr = Customer Owes You, Cr = You Owe Customer<br />
+    Made with ❤️ by ${escapeHtml(wm.author)}
+  </div>
+</body>
+</html>`;
+  }
+
+  /**
+   * Generate Customer Ledger PDF Report (clean isolated iframe print on Web, real PDF file on Mobile)
+   */
+  static async generateCustomerPdfReport(params: {
+    customerName: string;
+    phoneNumber?: string;
+    shopName?: string;
+    ownerName?: string;
+    periodLabel: string;
+    analytics: CustomerAnalyticsSummary;
+    transactions: PersonalTransaction[];
+  }): Promise<string> {
+    const html = ReportService.buildCustomerStatementHtml(params);
+
+    if (typeof document !== 'undefined') {
+      await printHtmlOnWebIframe(html);
+      return 'web-printed';
+    }
 
     const { uri } = await Print.printToFileAsync({ html });
     return uri;
+  }
+
+  /**
+   * Build plain-text organized summary for WhatsApp / Telegram sharing
+   */
+  static buildCustomerShareSummaryText(params: {
+    customerName: string;
+    periodLabel: string;
+    analytics: CustomerAnalyticsSummary;
+  }): string {
+    const { customerName, periodLabel, analytics } = params;
+    const netLabel =
+      analytics.netBalance > 0
+        ? `Receivable (You get): ${formatCurrency(analytics.netBalance)}`
+        : analytics.netBalance < 0
+        ? `Payable (You owe): ${formatCurrency(Math.abs(analytics.netBalance))}`
+        : 'All Settled (₹0.00)';
+
+    return [
+      `*KhataCircle Statement — ${customerName}*`,
+      `Period: ${periodLabel}`,
+      `Total Given: ${formatCurrency(analytics.totalGave)} (${analytics.gaveCount})`,
+      `Total Received: ${formatCurrency(analytics.totalGot)} (${analytics.gotCount})`,
+      `*Net Balance:* ${netLabel}`,
+    ].join('\n');
+  }
+
+  /**
+   * Build plain-text organized summary for Circle WhatsApp / Telegram sharing
+   */
+  static buildCircleShareSummaryText(params: {
+    circleTitle: string;
+    periodLabel: string;
+    analytics: CircleAnalyticsSummary;
+  }): string {
+    const { circleTitle, periodLabel, analytics } = params;
+    const settlementLines =
+      analytics.settlementOverview.instructions.length > 0
+        ? [
+            '',
+            '*Settlement Plan:*',
+            ...analytics.settlementOverview.instructions.slice(0, 6).map(
+              (ins) =>
+                `• ${ins.fromDisplayName || ins.fromProfileId} -> ${ins.toDisplayName || ins.toProfileId}: ${formatCurrency(ins.amountRupees)}`
+            ),
+          ]
+        : ['All settled up!'];
+
+    return [
+      `*KhataCircle Group Statement — ${circleTitle}*`,
+      `Period: ${periodLabel}`,
+      `Total Spending: ${formatCurrency(analytics.totalSpending)} (${analytics.expenseCount} expenses)`,
+      `Members: ${analytics.memberCount}`,
+      ...settlementLines,
+    ].join('\n');
   }
 
   /**
@@ -337,11 +597,14 @@ export class ReportService {
       })
       .join('');
 
+    const wm = getWatermarkPayload();
     const html = `
       <!DOCTYPE html>
       <html>
       <head>
         <meta charset="utf-8" />
+        <meta name="author" content="${escapeHtml(wm.author)}" />
+        <meta name="x-kc-sig" content="${escapeHtml(wm.signature)}" />
         <title>Circle Financial Statement — ${circleTitle}</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A; margin: 0; padding: 28px; background: #FFF; }
@@ -467,11 +730,17 @@ export class ReportService {
         </table>
 
         <div class="footer">
-          Generated securely on-device by KhataCircle • Automated ZERO Cycle Split Engine • 100% Local-First
+          Generated securely on-device by KhataCircle • Automated ZERO Cycle Split Engine • 100% Local-First<br />
+          Made with ❤️ by ${escapeHtml(wm.author)}
         </div>
       </body>
       </html>
     `;
+
+    if (typeof document !== 'undefined') {
+      await printHtmlOnWebIframe(html);
+      return 'web-printed';
+    }
 
     const { uri } = await Print.printToFileAsync({ html });
     return uri;
@@ -480,14 +749,17 @@ export class ReportService {
   /**
    * Share generated PDF file via Android / iOS system share sheet
    */
-  static async sharePdf(uri: string): Promise<void> {
+  static async sharePdf(uri: string, dialogTitle = 'Share KhataCircle Financial Report'): Promise<void> {
+    if (uri === 'web-printed') {
+      return;
+    }
     const isAvailable = await Sharing.isAvailableAsync();
     if (!isAvailable) {
       throw new Error('Sharing is not available on this device');
     }
     await Sharing.shareAsync(uri, {
       mimeType: 'application/pdf',
-      dialogTitle: 'Share KhataCircle Financial Report',
+      dialogTitle,
       UTI: 'com.adobe.pdf',
     });
   }

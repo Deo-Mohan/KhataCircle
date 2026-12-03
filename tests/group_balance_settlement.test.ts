@@ -282,5 +282,72 @@ describe('KhataCircle — Group Balance & Greedy Settlement Engine', () => {
     expect(settlements[0]?.toProfileId).toBe('user_a');
     expect(settlements[0]?.amountRupees).toBe(50);
   });
+
+  it('routes all settlements through the top creditor in Single-Pool (pool) mode', () => {
+    const standings = [
+      { profileId: 'treasurer', totalPaidPaise: 100000, totalSharePaise: 40000, totalPaidRupees: 1000, totalShareRupees: 400, netBalancePaise: 60000, netBalanceRupees: 600, status: 'creditor' as const, formattedLabel: '' },
+      { profileId: 'creditor2', totalPaidPaise: 50000, totalSharePaise: 30000, totalPaidRupees: 500, totalShareRupees: 300, netBalancePaise: 20000, netBalanceRupees: 200, status: 'creditor' as const, formattedLabel: '' },
+      { profileId: 'debtor1', totalPaidPaise: 0, totalSharePaise: 50000, totalPaidRupees: 0, totalShareRupees: 500, netBalancePaise: -50000, netBalanceRupees: -500, status: 'debtor' as const, formattedLabel: '' },
+      { profileId: 'debtor2', totalPaidPaise: 0, totalSharePaise: 30000, totalPaidRupees: 0, totalShareRupees: 300, netBalancePaise: -30000, netBalanceRupees: -300, status: 'debtor' as const, formattedLabel: '' },
+    ];
+
+    const pool = SettlementEngine.computeSettlements({
+      mode: 'pool',
+      expenses: [],
+      participants: [],
+      standings,
+    });
+
+    expect(pool.length).toBe(3);
+    expect(pool.find((i) => i.fromProfileId === 'debtor1' && i.toProfileId === 'treasurer')?.amountRupees).toBe(500);
+    expect(pool.find((i) => i.fromProfileId === 'debtor2' && i.toProfileId === 'treasurer')?.amountRupees).toBe(300);
+    expect(pool.find((i) => i.fromProfileId === 'treasurer' && i.toProfileId === 'creditor2')?.amountRupees).toBe(200);
+  });
+
+  it('matches exact 1-to-1 and subgroup balances first in Exact-Match (exact) mode', () => {
+    const standings = [
+      { profileId: 'a', totalPaidPaise: 0, totalSharePaise: 0, totalPaidRupees: 0, totalShareRupees: 0, netBalancePaise: 50000, netBalanceRupees: 500, status: 'creditor' as const, formattedLabel: '' },
+      { profileId: 'b', totalPaidPaise: 0, totalSharePaise: 0, totalPaidRupees: 0, totalShareRupees: 0, netBalancePaise: -50000, netBalanceRupees: -500, status: 'debtor' as const, formattedLabel: '' },
+      { profileId: 'c', totalPaidPaise: 0, totalSharePaise: 0, totalPaidRupees: 0, totalShareRupees: 0, netBalancePaise: 40000, netBalanceRupees: 400, status: 'creditor' as const, formattedLabel: '' },
+      { profileId: 'd', totalPaidPaise: 0, totalSharePaise: 0, totalPaidRupees: 0, totalShareRupees: 0, netBalancePaise: -15000, netBalanceRupees: -150, status: 'debtor' as const, formattedLabel: '' },
+      { profileId: 'e', totalPaidPaise: 0, totalSharePaise: 0, totalPaidRupees: 0, totalShareRupees: 0, netBalancePaise: -25000, netBalanceRupees: -250, status: 'debtor' as const, formattedLabel: '' },
+    ];
+
+    const exact = SettlementEngine.computeSettlements({
+      mode: 'exact',
+      expenses: [],
+      participants: [],
+      standings,
+    });
+
+    expect(exact.length).toBe(3);
+    expect(exact.find((i) => i.fromProfileId === 'b' && i.toProfileId === 'a')?.amountRupees).toBe(500);
+    expect(exact.find((i) => i.fromProfileId === 'd' && i.toProfileId === 'c')?.amountRupees).toBe(150);
+    expect(exact.find((i) => i.fromProfileId === 'e' && i.toProfileId === 'c')?.amountRupees).toBe(250);
+  });
+
+  it('emits un-netted bill-by-bill transfers in Expense-by-Expense (direct) mode', () => {
+    const expenses: any[] = [
+      { id: 'e1', payerProfileId: 'alice', totalAmount: 100, description: 'Coffee', isReversed: false, isDeleted: false },
+      { id: 'e2', payerProfileId: 'bob', totalAmount: 60, description: 'Snacks', isReversed: false, isDeleted: false },
+    ];
+    const participants: any[] = [
+      { id: 'p1', expenseId: 'e1', profileId: 'alice', allocatedShare: 50 },
+      { id: 'p2', expenseId: 'e1', profileId: 'bob', allocatedShare: 50 },
+      { id: 'p3', expenseId: 'e2', profileId: 'bob', allocatedShare: 30 },
+      { id: 'p4', expenseId: 'e2', profileId: 'alice', allocatedShare: 30 },
+    ];
+
+    const direct = SettlementEngine.computeSettlements({
+      mode: 'direct',
+      expenses,
+      participants,
+      standings: [],
+    });
+
+    expect(direct.length).toBe(2);
+    expect(direct.find((i) => i.fromProfileId === 'bob' && i.toProfileId === 'alice')?.amountRupees).toBe(50);
+    expect(direct.find((i) => i.fromProfileId === 'alice' && i.toProfileId === 'bob')?.amountRupees).toBe(30);
+  });
 });
 

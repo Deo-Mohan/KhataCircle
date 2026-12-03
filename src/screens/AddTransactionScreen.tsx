@@ -36,6 +36,11 @@ import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { dataEventHub } from '../core/DataEventHub';
+import { FrequentNoteSuggestions } from '../components/FrequentNoteSuggestions';
+import { FrequentAmountSuggestions } from '../components/FrequentAmountSuggestions';
+import { FrequentNoteSuggestion, FrequentAmountSuggestion } from '../services/NoteSuggestionService';
+import { validateAmountInput } from '../utils/validators';
+import { theme } from '../utils/theme';
 
 type RouteProps = RouteProp<RootStackParamList, 'AddTransaction'>;
 
@@ -51,24 +56,29 @@ interface PendingAttachment {
 export const AddTransactionScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation();
-  const { customerId, initialType = 'gave', editTransactionId } = route.params;
+  const { customerId, initialType = 'gave', editTransactionId, initialAmount, initialNote } = route.params;
   const isEditMode = Boolean(editTransactionId);
-  const { app } = useApp();
+  const { app, colors, isDarkMode } = useApp();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 8);
 
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [type, setType] = useState<TransactionType>(initialType);
-  const [amountStr, setAmountStr] = useState('0');
-  const [note, setNote] = useState('');
+  const [amountStr, setAmountStr] = useState(
+    !editTransactionId && initialAmount && initialAmount > 0 ? String(initialAmount) : '0'
+  );
+  const [note, setNote] = useState(!editTransactionId && initialNote ? initialNote : '');
   const [shopName, setShopName] = useState('');
   const [txDate, setTxDate] = useState<Date>(new Date());
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [removedAttachmentIds, setRemovedAttachmentIds] = useState<string[]>([]);
   const [previewAttachment, setPreviewAttachment] = useState<PreviewableAttachment | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [amountError, setAmountError] = useState<string | null>(null);
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [noteSuggestions, setNoteSuggestions] = useState<FrequentNoteSuggestion[]>([]);
+  const [amountSuggestions, setAmountSuggestions] = useState<FrequentAmountSuggestion[]>([]);
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -91,7 +101,13 @@ export const AddTransactionScreen: React.FC = () => {
     async function loadData() {
       if (!app) return;
       try {
-        const c = await app.customerRepo.getCustomerById(customerId);
+        const [c, frequentNotes, frequentAmounts] = await Promise.all([
+          app.customerRepo.getCustomerById(customerId),
+          app.noteSuggestionService.getPersonalNoteSuggestions(3),
+          app.noteSuggestionService.getPersonalAmountSuggestions(3),
+        ]);
+        setNoteSuggestions(frequentNotes);
+        setAmountSuggestions(frequentAmounts);
         if (c) {
           setCustomer(c);
           if (c.defaultShopName && !isEditMode) setShopName(c.defaultShopName);
@@ -226,17 +242,18 @@ export const AddTransactionScreen: React.FC = () => {
   };
 
   const handleSave = async () => {
-    const rawParsed = parseFloat(amountStr) || 0;
-    if (rawParsed <= 0) {
-      Alert.alert('Required', 'Please enter a valid amount greater than zero.');
+    if (isSaving || !app) return;
+    const amountCheck = validateAmountInput(amountStr, {
+      max: 100_000_000,
+      label: 'Transaction amount',
+    });
+    if (!amountCheck.isValid || amountCheck.numericValue === undefined) {
+      setAmountError(amountCheck.error || 'Please enter a valid amount greater than zero.');
+      Alert.alert('Invalid Amount', amountCheck.error || 'Please enter a valid amount greater than zero.');
       return;
     }
-    if (rawParsed > 100000000) {
-      Alert.alert('Limit Exceeded', 'Single transaction amount cannot exceed ₹10,00,00,000.');
-      return;
-    }
-    const cleanAmount = Math.round(rawParsed * 100) / 100;
-    if (!app) return;
+    setAmountError(null);
+    const cleanAmount = amountCheck.numericValue;
 
     setIsSaving(true);
     try {
@@ -317,7 +334,7 @@ export const AddTransactionScreen: React.FC = () => {
   const parsedAmount = parseFloat(amountStr || '0') || 0;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
       <ScrollView
@@ -328,22 +345,38 @@ export const AddTransactionScreen: React.FC = () => {
       >
         {/* Header mode label */}
         {isEditMode && (
-          <View style={styles.editModeHeader}>
-            <Text style={styles.editModeBadge}>✏️ EDIT TRANSACTION</Text>
-            <Text style={styles.editModeSubtext}>
+          <View
+            style={[
+              styles.editModeHeader,
+              { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+            ]}
+          >
+            <Text style={[styles.editModeBadge, { color: colors.brandPrimary }]}>✏️ EDIT TRANSACTION</Text>
+            <Text style={[styles.editModeSubtext, { color: colors.inkSecondary }]}>
               Changing date, amount, or note will preserve previous version in edit history.
             </Text>
           </View>
         )}
 
         {/* 1. Direction Toggle (You Gave vs You Received) */}
-        <View style={styles.toggleRow}>
+        <View
+          style={[
+            styles.toggleRow,
+            { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+          ]}
+        >
           <TouchableOpacity
             style={[styles.toggleBtn, isGave && styles.toggleBtnGave]}
             onPress={() => setType('gave')}
             activeOpacity={0.8}
           >
-            <Text style={[styles.toggleBtnText, isGave && styles.toggleBtnTextActive]}>
+            <Text
+              style={[
+                styles.toggleBtnText,
+                { color: colors.inkSecondary },
+                isGave && styles.toggleBtnTextActive,
+              ]}
+            >
               - YOU GAVE
             </Text>
           </TouchableOpacity>
@@ -353,7 +386,13 @@ export const AddTransactionScreen: React.FC = () => {
             onPress={() => setType('got')}
             activeOpacity={0.8}
           >
-            <Text style={[styles.toggleBtnText, !isGave && styles.toggleBtnTextActive]}>
+            <Text
+              style={[
+                styles.toggleBtnText,
+                { color: colors.inkSecondary },
+                !isGave && styles.toggleBtnTextActive,
+              ]}
+            >
               + YOU RECEIVED
             </Text>
           </TouchableOpacity>
@@ -363,7 +402,14 @@ export const AddTransactionScreen: React.FC = () => {
         <View
           style={[
             styles.amountCard,
-            isGave ? styles.amountCardGave : styles.amountCardReceived,
+            isDarkMode
+              ? {
+                  backgroundColor: isGave ? '#261419' : '#0F241D',
+                  borderColor: isGave ? '#4A2029' : '#1E4638',
+                }
+              : isGave
+              ? styles.amountCardGave
+              : styles.amountCardReceived,
           ]}
         >
           <DecorativeCorner
@@ -373,10 +419,10 @@ export const AddTransactionScreen: React.FC = () => {
           />
 
           <View style={styles.amountContent}>
-            <Text style={styles.customerNotice}>
+            <Text style={[styles.customerNotice, { color: colors.inkSecondary }]}>
               {isGave ? 'You gave money to' : 'You received money from'}
             </Text>
-            <Text style={styles.customerNameBold} numberOfLines={1}>
+            <Text style={[styles.customerNameBold, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]} numberOfLines={1}>
               {customer?.name || 'Customer'}
             </Text>
 
@@ -384,6 +430,7 @@ export const AddTransactionScreen: React.FC = () => {
               <Text
                 style={[
                   styles.currencySymbol,
+                  { fontFamily: theme.typography.fonts.headingBold },
                   isGave ? styles.textGave : styles.textReceived,
                 ]}
               >
@@ -392,6 +439,7 @@ export const AddTransactionScreen: React.FC = () => {
               <Text
                 style={[
                   styles.amountDisplay,
+                  { fontFamily: theme.typography.fonts.headingBold },
                   isGave ? styles.textGave : styles.textReceived,
                 ]}
                 numberOfLines={1}
@@ -400,33 +448,47 @@ export const AddTransactionScreen: React.FC = () => {
                 {amountStr}
               </Text>
             </View>
+            {amountError ? (
+              <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginTop: 6 }}>
+                {amountError}
+              </Text>
+            ) : null}
+            <FrequentAmountSuggestions
+              suggestions={amountSuggestions}
+              currentAmountStr={amountStr}
+              onSelect={(amt) => setAmountStr(String(amt))}
+              centered
+            />
           </View>
         </View>
 
         {/* 3. Transaction Date Selector with Collapsible Calendar */}
-        <View style={styles.inputCard}>
+        <View style={[styles.inputCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.inputLabel}>TRANSACTION DATE</Text>
-            <TouchableOpacity
-              onPress={() => setShowCalendar((prev) => !prev)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.toggleCalendarLink}>
-                {showCalendar ? 'Close Calendar ▴' : 'Change Date ▾'}
-              </Text>
-            </TouchableOpacity>
+            <Text style={[styles.inputLabel, { color: colors.inkTertiary }]}>TRANSACTION DATE</Text>
+            <Text style={[styles.toggleCalendarLink, { color: colors.brandPrimary }]}>
+              {txDate.toDateString() === new Date().toDateString()
+                ? 'Today'
+                : (() => {
+                    const y = new Date();
+                    y.setDate(y.getDate() - 1);
+                    return txDate.toDateString() === y.toDateString() ? 'Yesterday' : 'Custom Date';
+                  })()}
+            </Text>
           </View>
 
           {/* Compact Clickable Date Bar */}
           <TouchableOpacity
-            style={styles.dateBarRow}
+            style={[styles.dateBarRow, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
             onPress={() => setShowCalendar((prev) => !prev)}
             activeOpacity={0.7}
           >
             <View style={styles.dateBarLeft}>
-              <Text style={styles.dateBarCalendarIcon}>📅</Text>
+              <View style={[styles.dateIconBadge, { backgroundColor: colors.brandTint }]}>
+                <Text style={styles.dateBarCalendarIcon}>📅</Text>
+              </View>
               <View>
-                <Text style={styles.dateBarValueText}>
+                <Text style={[styles.dateBarValueText, { color: colors.inkPrimary }]}>
                   {txDate.toLocaleDateString('en-IN', {
                     weekday: 'short',
                     day: 'numeric',
@@ -434,20 +496,12 @@ export const AddTransactionScreen: React.FC = () => {
                     year: 'numeric',
                   })}
                 </Text>
-                <Text style={styles.dateBarHintText}>
-                  {txDate.toDateString() === new Date().toDateString()
-                    ? 'Today'
-                    : (() => {
-                        const y = new Date();
-                        y.setDate(y.getDate() - 1);
-                        return txDate.toDateString() === y.toDateString()
-                          ? 'Yesterday'
-                          : 'Custom Date';
-                      })()} • Tap to {showCalendar ? 'hide' : 'open calendar'}
+                <Text style={[styles.dateBarHintText, { color: colors.inkSecondary }]}>
+                  {showCalendar ? 'Tap to hide calendar' : 'Tap to change date'}
                 </Text>
               </View>
             </View>
-            <Text style={styles.dateBarChevron}>{showCalendar ? '▴' : '▾'}</Text>
+            <Text style={[styles.dateBarChevron, { color: colors.brandPrimary }]}>{showCalendar ? '▴' : '▾'}</Text>
           </TouchableOpacity>
 
           {/* Quick Preset Chips */}
@@ -455,7 +509,8 @@ export const AddTransactionScreen: React.FC = () => {
             <TouchableOpacity
               style={[
                 styles.quickDateChip,
-                txDate.toDateString() === new Date().toDateString() && styles.quickDateChipActive,
+                { flex: 1, alignItems: 'center', backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                txDate.toDateString() === new Date().toDateString() && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
               ]}
               onPress={() => {
                 setTxDate(new Date());
@@ -466,7 +521,8 @@ export const AddTransactionScreen: React.FC = () => {
               <Text
                 style={[
                   styles.quickDateChipText,
-                  txDate.toDateString() === new Date().toDateString() && styles.quickDateChipTextActive,
+                  { color: colors.inkSecondary },
+                  txDate.toDateString() === new Date().toDateString() && { color: colors.brandPrimary },
                 ]}
               >
                 Today
@@ -476,11 +532,12 @@ export const AddTransactionScreen: React.FC = () => {
             <TouchableOpacity
               style={[
                 styles.quickDateChip,
+                { flex: 1, alignItems: 'center', backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
                 (() => {
                   const y = new Date();
                   y.setDate(y.getDate() - 1);
                   return txDate.toDateString() === y.toDateString();
-                })() && styles.quickDateChipActive,
+                })() && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
               ]}
               onPress={() => {
                 const y = new Date();
@@ -493,11 +550,12 @@ export const AddTransactionScreen: React.FC = () => {
               <Text
                 style={[
                   styles.quickDateChipText,
+                  { color: colors.inkSecondary },
                   (() => {
                     const y = new Date();
                     y.setDate(y.getDate() - 1);
                     return txDate.toDateString() === y.toDateString();
-                  })() && styles.quickDateChipTextActive,
+                  })() && { color: colors.brandPrimary },
                 ]}
               >
                 Yesterday
@@ -507,7 +565,8 @@ export const AddTransactionScreen: React.FC = () => {
             <TouchableOpacity
               style={[
                 styles.quickDateChip,
-                showCalendar && styles.quickDateChipActive,
+                { flex: 1, alignItems: 'center', backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                showCalendar && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
               ]}
               onPress={() => setShowCalendar((prev) => !prev)}
               activeOpacity={0.7}
@@ -515,10 +574,11 @@ export const AddTransactionScreen: React.FC = () => {
               <Text
                 style={[
                   styles.quickDateChipText,
-                  showCalendar && styles.quickDateChipTextActive,
+                  { color: colors.inkSecondary },
+                  showCalendar && { color: colors.brandPrimary },
                 ]}
               >
-                {showCalendar ? 'Close ▴' : 'Custom ▾'}
+                {showCalendar ? 'Hide' : 'Pick Date'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -539,24 +599,32 @@ export const AddTransactionScreen: React.FC = () => {
         </View>
 
         {/* 4. Note & Metadata Input Card */}
-        <View style={styles.inputCard}>
-          <Text style={styles.inputLabel}>NOTE (OPTIONAL)</Text>
+        <View style={[styles.inputCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.inputLabel, { color: colors.inkTertiary }]}>NOTE (OPTIONAL)</Text>
           <TextInput
-            style={styles.textInput}
+            style={[
+              styles.textInput,
+              { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+            ]}
             placeholder="e.g. Milk, Ration, Advance, Repairs..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.inkTertiary}
             value={note}
             onChangeText={setNote}
             returnKeyType="done"
             onSubmitEditing={() => Keyboard.dismiss()}
           />
+          <FrequentNoteSuggestions
+            suggestions={noteSuggestions}
+            currentValue={note}
+            onSelect={(suggested) => setNote(suggested)}
+          />
         </View>
 
         {/* 5. Attachments Section (Max 2 images, 1 PDF) */}
-        <View style={styles.inputCard}>
+        <View style={[styles.inputCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.inputLabel}>RECEIPTS & ATTACHMENTS</Text>
-            <Text style={styles.attachmentLimitsText}>
+            <Text style={[styles.inputLabel, { color: colors.inkTertiary }]}>RECEIPTS & ATTACHMENTS</Text>
+            <Text style={[styles.attachmentLimitsText, { color: colors.inkSecondary }]}>
               Images: {imageCount}/2 • PDF: {pdfCount}/1
             </Text>
           </View>
@@ -564,25 +632,45 @@ export const AddTransactionScreen: React.FC = () => {
           {/* Action buttons to attach image / PDF */}
           <View style={styles.attachBtnRow}>
             <TouchableOpacity
-              style={[styles.attachBtn, imageCount >= 2 && styles.attachBtnDisabled]}
+              style={[
+                styles.attachBtn,
+                { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                imageCount >= 2 && styles.attachBtnDisabled,
+              ]}
               onPress={handlePickImage}
               disabled={imageCount >= 2}
               activeOpacity={0.7}
             >
               <Text style={styles.attachBtnIcon}>📷</Text>
-              <Text style={[styles.attachBtnText, imageCount >= 2 && styles.attachBtnTextDisabled]}>
+              <Text
+                style={[
+                  styles.attachBtnText,
+                  { color: colors.brandPrimary },
+                  imageCount >= 2 && styles.attachBtnTextDisabled,
+                ]}
+              >
                 Add Photo ({imageCount}/2)
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.attachBtn, pdfCount >= 1 && styles.attachBtnDisabled]}
+              style={[
+                styles.attachBtn,
+                { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                pdfCount >= 1 && styles.attachBtnDisabled,
+              ]}
               onPress={handlePickPdf}
               disabled={pdfCount >= 1}
               activeOpacity={0.7}
             >
               <Text style={styles.attachBtnIcon}>📄</Text>
-              <Text style={[styles.attachBtnText, pdfCount >= 1 && styles.attachBtnTextDisabled]}>
+              <Text
+                style={[
+                  styles.attachBtnText,
+                  { color: colors.brandPrimary },
+                  pdfCount >= 1 && styles.attachBtnTextDisabled,
+                ]}
+              >
                 Add PDF ({pdfCount}/1)
               </Text>
             </TouchableOpacity>
@@ -877,6 +965,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  dateIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dateBarCalendarIcon: {
     fontSize: 22,

@@ -1,0 +1,583 @@
+/**
+ * KhataCircle — Features & How-To Guide Screen
+ * Explains all Personal Khata, Group Circle, Settlement Engine, Privacy,
+ * Sync, Export, and Sharing features in plain, everyday language.
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+  Platform,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useApp } from '../context/AppContext';
+import { theme } from '../utils/theme';
+import { KhataCircleLogo } from '../components/svg/KhataCircleLogo';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
+
+type GuideCategory = 'all' | 'personal' | 'engines' | 'privacy' | 'cloud';
+
+interface FeatureItem {
+  id: string;
+  category: Exclude<GuideCategory, 'all'>;
+  emoji: string;
+  title: string;
+  tag: string;
+  summary: string;
+  howToUse: string;
+}
+
+const FEATURES: FeatureItem[] = [
+  {
+    id: 'personal-khata',
+    category: 'personal',
+    emoji: '📒',
+    title: 'Personal Khata (Customer Ledgers)',
+    tag: '1-on-1 Hisaab',
+    summary:
+      'Keep a clean record of money you gave ("You Gave ₹") or received ("You Got ₹") with any customer, friend, or shopkeeper. Your running balance updates automatically after every entry.',
+    howToUse:
+      'Tap + Add New Customer → open their ledger → use You Gave ₹ or You Got ₹. Tap any row to view full details, edit history, or attachments.',
+  },
+  {
+    id: 'settle-full-balance',
+    category: 'personal',
+    emoji: '✅',
+    title: '1-Tap Settle Full Balance',
+    tag: 'Instant Square-Up',
+    summary:
+      'Clear an entire customer balance in one tap without typing the amount manually. KhataCircle automatically picks "You Got" or "You Gave" and fills the exact remaining balance.',
+    howToUse:
+      'Open any customer ledger with a pending balance and tap the ✅ Settle ₹... quick button to pre-fill and save.',
+  },
+  {
+    id: 'bill-gallery',
+    category: 'personal',
+    emoji: '🖼️',
+    title: 'Customer Receipt & Bill Photo Gallery',
+    tag: 'Visual Records',
+    summary:
+      'Browse every receipt photo and PDF invoice attached across a customer’s transactions in a single visual gallery, and tap any bill to zoom or share.',
+    howToUse:
+      'Open any customer ledger and tap 🖼️ Bills in the quick actions row.',
+  },
+  {
+    id: 'swipe-actions',
+    category: 'personal',
+    emoji: '👆',
+    title: 'Swipe Left & Right on Rows',
+    tag: 'Quick Gestures',
+    summary:
+      'Manage customers, groups, and transactions faster without opening menus. On customer and group cards, swipe right to Pin or Delete. On transaction and expense rows, swipe right to Edit or mark Calculated, and swipe left to move to Bin.',
+    howToUse:
+      'Slide any transaction row right for Edit / Calc, or left for Bin. Slide any customer or group card right for Pin / Delete.',
+  },
+  {
+    id: 'pinning',
+    category: 'personal',
+    emoji: '📌',
+    title: 'Pin Important Customers & Groups',
+    tag: 'Up to 3 Pins',
+    summary:
+      'Keep your most active customers or groups pinned right at the top of your list so you never have to scroll to find them.',
+    howToUse:
+      'Swipe left-to-right on a customer or group card and tap the Pin icon (you can pin up to 3 items per list).',
+  },
+  {
+    id: 'calculated-till',
+    category: 'personal',
+    emoji: '⚡',
+    title: 'Calculated Till Checkpoint',
+    tag: 'Hisaab Milestone',
+    summary:
+      'Mark a specific transaction as "Calculated Till" once you and your customer have verified the balance up to that point. A golden milestone banner highlights it.',
+    howToUse:
+      'Swipe right on a transaction and tap Calc (⚡), or tap ↺ on the milestone banner to undo it. Use the "After Prev Calculated" filter to see only newer entries.',
+  },
+  {
+    id: 'recycle-bin',
+    category: 'personal',
+    emoji: '🗑️',
+    title: 'Recycle Bin & Safe Restore',
+    tag: 'Undo Deletes',
+    summary:
+      'Deleted transactions and group expenses are not lost right away — they go safely into the Bin where you can restore them anytime or delete them permanently.',
+    howToUse:
+      'Open a customer or group menu → tap Bin to view deleted items, tap Restore to bring one back, or Empty Bin to clear permanently.',
+  },
+  {
+    id: 'filters-analytics',
+    category: 'personal',
+    emoji: '📊',
+    title: 'Smart Filters & Analytics',
+    tag: 'Search & Insights',
+    summary:
+      'Filter customers by Receive, Pay, or Settled status, or filter transactions by All, Month, Custom Date Range, or After Prev Calculated. Analytics screens visualize spending trends and member shares.',
+    howToUse:
+      'Use the search bar & filter chips on the dashboard, or tap Analytics inside any customer ledger or group workspace.',
+  },
+  {
+    id: 'split-methods',
+    category: 'engines',
+    emoji: '🍕',
+    title: '6 Group Split Methods (Equal, %, Custom, Itemized, Shares & ±₹)',
+    tag: 'Flexible Bill Splitting',
+    summary:
+      'Split any group expense 6 ways: 1) Equal (=) divides evenly with exact paise rounding; 2) Percentage (%) assigns % shares totaling 100%; 3) Custom (₹) sets exact rupee amounts; 4) Itemized Bill assigns individual items + pro-rated tax/delivery; 5) Shares (1x, 2x, 3x) splits by multipliers like couples or nights stayed; 6) Equal ± ₹ adjusts specific members before splitting the rest equally.',
+    howToUse:
+      'Tap + Add Expense in a Group → choose any of the 6 split methods. You can also set your preferred default split in Settings.',
+  },
+  {
+    id: 'engine-classic',
+    category: 'engines',
+    emoji: '⚡',
+    title: 'Classic Engine (Direct Bilateral Netting)',
+    tag: 'Engine 1 of 5',
+    summary:
+      'Settles directly between each pair of people who paid for each other. If you paid ₹20 for Rahul and Rahul paid ₹50 for you, it nets out to You pay Rahul ₹30 — without routing through a third person.',
+    howToUse:
+      'Recommended when everyone prefers paying back the exact person who paid for them.',
+  },
+  {
+    id: 'engine-advance',
+    category: 'engines',
+    emoji: '🧠',
+    title: 'Advance Engine (Greedy Debt Minimization)',
+    tag: 'Engine 2 of 5',
+    summary:
+      'Splitwise-style optimization that matches the largest debtor with the largest creditor to minimize the total number of payments across the entire group.',
+    howToUse:
+      'Best for friend groups who want the fewest possible UPI transfers at the end of a trip or month.',
+  },
+  {
+    id: 'engine-pool',
+    category: 'engines',
+    emoji: '🏦',
+    title: 'Single-Pool Engine (Group Treasurer)',
+    tag: 'Engine 3 of 5',
+    summary:
+      'Everyone who owes money pays one designated Treasurer (the member owed the most), and the Treasurer pays out everyone else who is owed money.',
+    howToUse:
+      'Great for trips, events, or flatmates where one organizer collects and distributes all payments.',
+  },
+  {
+    id: 'engine-exact',
+    category: 'engines',
+    emoji: '🎯',
+    title: 'Exact-Match Optimizer',
+    tag: 'Engine 4 of 5',
+    summary:
+      'First matches exact equal-and-opposite balances (e.g. -₹500 with +₹500) and 3-member zero-sum subgroups before running greedy matching on any remainder.',
+    howToUse:
+      'Ideal for larger groups (5+ members) to eliminate extra split transfers.',
+  },
+  {
+    id: 'engine-direct',
+    category: 'engines',
+    emoji: '🧾',
+    title: 'Expense-by-Expense Engine (Un-netted)',
+    tag: 'Engine 5 of 5',
+    summary:
+      'Keeps every bill separate without netting across unrelated expenses. Each participant pays their exact share for each expense directly to whoever paid that bill.',
+    howToUse:
+      'Select this in Settings → Group Settlement Engine when you want strict bill-by-bill reimbursement.',
+  },
+  {
+    id: 'privacy-mode',
+    category: 'privacy',
+    emoji: '👁️',
+    title: 'Privacy Mode (Hide Balances + 2s Peek)',
+    tag: 'Shoulder-Surfing Guard',
+    summary:
+      'Hides all ₹ balances across dashboards, customer rows, and expense lists as ₹•••• so nobody nearby can see your numbers.',
+    howToUse:
+      'Turn on Privacy Mode in Settings. Press and hold any ₹•••• amount for 2 seconds to peek — it shows a live 5s → 1s countdown before hiding again.',
+  },
+  {
+    id: 'app-lock',
+    category: 'privacy',
+    emoji: '🔒',
+    title: 'App PIN Lock, Auto-Lock & Biometrics',
+    tag: 'Device Security',
+    summary:
+      'Protect your ledger with a 4-digit PIN, choose when it re-locks after switching apps (Immediate, After 1 min, or After 5 min), and unlock with Fingerprint or Face ID.',
+    howToUse:
+      'Enable App PIN Lock in Settings → Privacy & Security, then toggle Biometric Unlock and pick your Auto-Lock Timeout.',
+  },
+  {
+    id: 'offline-first',
+    category: 'cloud',
+    emoji: '📴',
+    title: '100% Offline-First Working',
+    tag: 'Zero Internet Needed',
+    summary:
+      'Every customer, transaction, group expense, and attachment is saved locally in an on-device SQLite database first. You can add or edit entries anywhere — even in flights or poor network areas.',
+    howToUse:
+      'Just use the app normally offline. Pending changes queue up automatically and sync as soon as you reconnect.',
+  },
+  {
+    id: 'google-cloud-sync',
+    category: 'cloud',
+    emoji: '☁️',
+    title: 'Google Account, Email Login & Cloud Sync',
+    tag: 'Multi-Device Sync',
+    summary:
+      'Sign in with Google or Email & Password (with Forgot/Reset Password support) to sync your Personal Khata, Circles, and balances across phones via Supabase.',
+    howToUse:
+      'Connect your account in Settings → Cloud Sync & Account. Tap Sync Now anytime or keep Auto-Sync enabled.',
+  },
+  {
+    id: 'qr-circle-join',
+    category: 'cloud',
+    emoji: '📲',
+    title: 'QR Code & Circle Invite Codes',
+    tag: 'Join Groups Fast',
+    summary:
+      'Share a short Circle Code or QR code so friends or flatmates can join your shared expense group from their own phone in seconds, with optional creator approval.',
+    howToUse:
+      'Open a Group → Members / Invite to show the QR or Circle Code, or tap Join Circle on the Groups tab to enter a code.',
+  },
+  {
+    id: 'upi-qr-links',
+    category: 'cloud',
+    emoji: '💳',
+    title: 'UPI QR & Instant Payment Links',
+    tag: '1-Tap Settle',
+    summary:
+      'Save your UPI ID in your profile so customers see your Receive QR code, and group settlements generate ready-to-pay UPI deep links.',
+    howToUse:
+      'Add your UPI ID in Settings → Profile, then tap Receive QR in any customer ledger or Pay via UPI in Who Owes Whom.',
+  },
+  {
+    id: 'whatsapp-pdf-export',
+    category: 'cloud',
+    emoji: '📤',
+    title: 'WhatsApp Reminders, PDF, CSV & Tally XML',
+    tag: 'Share & Export',
+    summary:
+      'Send WhatsApp payment nudges in Polite, Short, or Formal tone (with optional UPI link), or export clean statements as PDF, CSV, Excel, JSON backup, or Tally XML.',
+    howToUse:
+      'Pick your reminder tone in Settings → Ledger & Reminder Preferences, and use Share / Export inside any customer, group, or Analytics screen.',
+  },
+];
+
+const CATEGORIES: Array<{ key: GuideCategory; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'personal', label: 'Ledgers & Swipes' },
+  { key: 'engines', label: '5 Engines' },
+  { key: 'privacy', label: 'Privacy & Lock' },
+  { key: 'cloud', label: 'Cloud & Sharing' },
+];
+
+export const FeaturesGuideScreen: React.FC = () => {
+  const { colors, isDarkMode } = useApp();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 12);
+
+  const [category, setCategory] = useState<GuideCategory>('all');
+  const [query, setQuery] = useState('');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return FEATURES.filter((item) => {
+      if (category !== 'all' && item.category !== category) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.summary.toLowerCase().includes(q) ||
+        item.howToUse.toLowerCase().includes(q) ||
+        item.tag.toLowerCase().includes(q)
+      );
+    });
+  }, [category, query]);
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomInset + 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Hero Intro Card */}
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+          ]}
+        >
+          <View style={styles.heroTopRow}>
+            <KhataCircleLogo size={34} textSize={17} />
+            <View style={[styles.heroBadge, { backgroundColor: colors.brandTint }]}>
+              <Text style={[styles.heroBadgeText, { color: colors.brandPrimary }]}>
+                {FEATURES.length} FEATURES
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.heroTitle, { color: colors.inkPrimary }]}>
+            Everything KhataCircle Can Do
+          </Text>
+          <HandDrawnUnderline width={210} height={8} style={{ marginTop: 1, marginBottom: 6 }} />
+          <Text style={[styles.heroSub, { color: colors.inkSecondary }]}>
+            Simple, plain-language guide to personal ledgers, all 5 group settlement engines, offline mode, privacy gestures, and sharing.
+          </Text>
+
+          {/* Search Input */}
+          <TextInput
+            style={[
+              styles.searchInput,
+              {
+                backgroundColor: colors.surface2,
+                borderColor: colors.borderSubtle,
+                color: colors.inkPrimary,
+              },
+            ]}
+            placeholder="Search features (e.g. swipe, pool, offline, pdf)..."
+            placeholderTextColor={colors.inkTertiary}
+            value={query}
+            onChangeText={setQuery}
+          />
+
+          {/* Category Filter Chips */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {CATEGORIES.map((cat) => {
+              const active = category === cat.key;
+              return (
+                <TouchableOpacity
+                  key={cat.key}
+                  onPress={() => setCategory(cat.key)}
+                  activeOpacity={0.75}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: active ? colors.brandPrimary : colors.surface2,
+                      borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: active ? '#FFFFFF' : colors.inkSecondary },
+                    ]}
+                  >
+                    {cat.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* Feature Cards */}
+        {filtered.length === 0 ? (
+          <View
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+            ]}
+          >
+            <Text style={[styles.emptyTitle, { color: colors.inkPrimary }]}>
+              No matching features
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.inkSecondary }]}>
+              Try another keyword or switch back to "All".
+            </Text>
+          </View>
+        ) : (
+          filtered.map((item) => (
+            <View
+              key={item.id}
+              style={[
+                styles.featureCard,
+                {
+                  backgroundColor: colors.surface1,
+                  borderColor: isDarkMode ? '#1E293B' : colors.borderSubtle,
+                },
+              ]}
+            >
+              <View style={styles.cardHeader}>
+                <View style={[styles.emojiBox, { backgroundColor: colors.brandTint }]}>
+                  <Text style={styles.emojiText}>{item.emoji}</Text>
+                </View>
+                <View style={styles.cardHeaderText}>
+                  <Text style={[styles.cardTitle, { color: colors.inkPrimary }]}>
+                    {item.title}
+                  </Text>
+                  <View style={[styles.tagPill, { backgroundColor: colors.surface2 }]}>
+                    <Text style={[styles.tagText, { color: colors.brandPrimary }]}>
+                      {item.tag}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <Text style={[styles.summaryText, { color: colors.inkSecondary }]}>
+                {item.summary}
+              </Text>
+
+              <View
+                style={[
+                  styles.howToBox,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                ]}
+              >
+                <Text style={[styles.howToLabel, { color: colors.inkPrimary }]}>
+                  HOW TO USE
+                </Text>
+                <Text style={[styles.howToText, { color: colors.inkSecondary }]}>
+                  {item.howToUse}
+                </Text>
+              </View>
+            </View>
+          ))
+        )}
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+    gap: 12,
+  },
+  heroCard: {
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1.5,
+    ...theme.brutal.shadowSm,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  heroBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  heroBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  heroTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  heroSub: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
+  },
+  searchInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13.5,
+    marginBottom: 10,
+  },
+  chipRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  featureCard: {
+    borderRadius: 16,
+    padding: 15,
+    borderWidth: 1.5,
+    ...theme.brutal.shadowSm,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  emojiBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 11,
+  },
+  emojiText: {
+    fontSize: 20,
+  },
+  cardHeaderText: {
+    flex: 1,
+    gap: 4,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  tagPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  tagText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  summaryText: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 10,
+  },
+  howToBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+  },
+  howToLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    marginBottom: 3,
+  },
+  howToText: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  emptyCard: {
+    borderRadius: 14,
+    padding: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  emptySub: {
+    fontSize: 13,
+  },
+});

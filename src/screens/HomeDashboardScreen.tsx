@@ -5,7 +5,7 @@
  * Properly padded below the smartphone system status bar (time, battery, network).
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -24,18 +24,55 @@ import { GroupListScreen } from './GroupListScreen';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { KhataCircleWordmark } from '../components/svg/KhataCircleLogo';
+import { GroupsUsersIcon, PersonalLedgerIcon } from '../components/svg/LedgerIcons';
+import { GlidingTabs } from '../components/GlidingTabs';
+import { AvatarBadge } from '../components/AvatarBadge';
 
 type RouteProps = RouteProp<RootStackParamList, 'MainTabs'>;
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
+const TAB_SWITCH_SKELETON_MS = 130;
+
 export const HomeDashboardScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
-  const { profile, unreadCount, isDarkMode } = useApp();
+  const { profile, unreadCount, isDarkMode, themeMode, colors } = useApp();
   const insets = useSafeAreaInsets();
 
   const initialTab = route.params?.screen?.toLowerCase() === 'circles' ? 'circles' : 'personal';
   const [activeTab, setActiveTab] = useState<'personal' | 'circles'>(initialTab);
+  const [hasMountedPersonal, setHasMountedPersonal] = useState(initialTab === 'personal');
+  const [hasMountedCircles, setHasMountedCircles] = useState(initialTab === 'circles');
+  const [isSwitchingTab, setIsSwitchingTab] = useState(false);
+  const [tabTransitionTick, setTabTransitionTick] = useState(0);
+  const switchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (switchTimerRef.current) {
+        clearTimeout(switchTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSwitchTab = useCallback(
+    (nextTab: 'personal' | 'circles') => {
+      if (nextTab === activeTab) return;
+      if (switchTimerRef.current) {
+        clearTimeout(switchTimerRef.current);
+      }
+      if (nextTab === 'personal') setHasMountedPersonal(true);
+      if (nextTab === 'circles') setHasMountedCircles(true);
+      setActiveTab(nextTab);
+      setIsSwitchingTab(true);
+      setTabTransitionTick((prev) => prev + 1);
+      switchTimerRef.current = setTimeout(() => {
+        setIsSwitchingTab(false);
+        switchTimerRef.current = null;
+      }, TAB_SWITCH_SKELETON_MS);
+    },
+    [activeTab]
+  );
 
   // Consume route.params.screen ONCE and clear it immediately
   // so that back-navigation from child screens (e.g. AddCustomer) never re-triggers a tab switch
@@ -43,13 +80,13 @@ export const HomeDashboardScreen: React.FC = () => {
     useCallback(() => {
       const target = route.params?.screen?.toLowerCase();
       if (target === 'circles') {
-        setActiveTab('circles');
+        handleSwitchTab('circles');
         navigation.setParams({ screen: undefined } as any);
       } else if (target === 'personal') {
-        setActiveTab('personal');
+        handleSwitchTab('personal');
         navigation.setParams({ screen: undefined } as any);
       }
-    }, [route.params?.screen, navigation])
+    }, [route.params?.screen, navigation, handleSwitchTab])
   );
 
   // Ensure top bar never overlaps Android / iOS status bar (time, Wi-Fi, battery %)
@@ -59,24 +96,42 @@ export const HomeDashboardScreen: React.FC = () => {
   );
 
   return (
-    <View style={[styles.container, isDarkMode && styles.containerDark]}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       {/* Top App Bar with System Status Bar Padding */}
-      <View style={[styles.topBar, { paddingTop: topInset + 8 }, isDarkMode && styles.topBarDark]}>
+      <View
+        style={[
+          styles.topBar,
+          {
+            paddingTop: topInset + 8,
+            backgroundColor: colors.surface1,
+            borderBottomColor: isDarkMode ? '#1E293B' : colors.borderBold,
+          },
+        ]}
+      >
         <TouchableOpacity
           style={styles.profileSection}
           onPress={() => navigation.navigate('Settings')}
           activeOpacity={0.8}
         >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {(profile?.displayName || 'E').charAt(0).toUpperCase()}
-            </Text>
-          </View>
-          <View style={{ justifyContent: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[styles.workspaceGreeting, isDarkMode && styles.textDark]}>
-                {profile?.displayName ? `${profile.displayName} • ` : ''}
-              </Text>
+          <AvatarBadge
+            name={profile?.displayName || 'E'}
+            imageUrl={profile?.avatarUrl}
+            size={42}
+            borderRadius={10}
+            isDarkMode={isDarkMode}
+            style={{ marginRight: 10 }}
+          />
+          <View style={styles.profileTextWrap}>
+            <View style={styles.profileTitleRow}>
+              {profile?.displayName ? (
+                <Text
+                  style={[styles.workspaceGreeting, { color: colors.inkPrimary }]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {profile.displayName} •{' '}
+                </Text>
+              ) : null}
               <KhataCircleWordmark textSize={15} />
             </View>
           </View>
@@ -84,7 +139,13 @@ export const HomeDashboardScreen: React.FC = () => {
 
         {/* Notifications Icon with Badge */}
         <TouchableOpacity
-          style={[styles.bellBtn, isDarkMode && styles.bellBtnDark]}
+          style={[
+            styles.bellBtn,
+            {
+              backgroundColor: isDarkMode ? '#1F2937' : colors.surface1,
+              borderColor: isDarkMode ? '#374151' : colors.borderBold,
+            },
+          ]}
           onPress={() => navigation.navigate('NotificationCenter')}
           activeOpacity={0.7}
         >
@@ -101,52 +162,49 @@ export const HomeDashboardScreen: React.FC = () => {
 
       <OfflineBanner />
 
-      {/* Primary Tab Switcher */}
-      <View style={[styles.tabSwitcherContainer, isDarkMode && styles.tabSwitcherContainerDark]}>
-        <View style={[styles.tabSwitcher, isDarkMode && styles.tabSwitcherDark]}>
-          <TouchableOpacity
-            style={[styles.switchTab, activeTab === 'personal' && styles.switchTabActive]}
-            onPress={() => {
-              setActiveTab('personal');
-              navigation.setParams({ screen: undefined } as any);
-            }}
-            activeOpacity={0.8}
-          >
-            <Text
-              style={[
-                styles.switchTabText,
-                isDarkMode && styles.switchTabTextDark,
-                activeTab === 'personal' && styles.switchTabTextActive,
-              ]}
-            >
-              📖 PERSONAL KHATA
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.switchTab, activeTab === 'circles' && styles.switchTabActive]}
-            onPress={() => {
-              setActiveTab('circles');
-              navigation.setParams({ screen: undefined } as any);
-            }}
-            activeOpacity={0.8}
-          >
-            <Text
-              style={[
-                styles.switchTabText,
-                isDarkMode && styles.switchTabTextDark,
-                activeTab === 'circles' && styles.switchTabTextActive,
-              ]}
-            >
-              👥 GROUPS
-            </Text>
-          </TouchableOpacity>
-        </View>
+      {/* Primary Gliding Tab Switcher */}
+      <View style={[styles.tabSwitcherContainer, { backgroundColor: colors.canvas }]}>
+        <GlidingTabs
+          activeKey={activeTab}
+          isDarkMode={isDarkMode}
+          themeMode={themeMode}
+          onChange={(key) => {
+            handleSwitchTab(key === 'circles' ? 'circles' : 'personal');
+            navigation.setParams({ screen: undefined } as any);
+          }}
+          tabs={[
+            {
+              key: 'personal',
+              label: 'PERSONAL KHATA',
+              renderIcon: (color) => <PersonalLedgerIcon size={15} color={color} />,
+            },
+            {
+              key: 'circles',
+              label: 'GROUPS',
+              renderIcon: (color) => <GroupsUsersIcon size={15} color={color} />,
+            },
+          ]}
+        />
       </View>
 
-      {/* Tab Content Feed */}
+      {/* Tab Content Feed (kept mounted once visited for instant zero-lag switching) */}
       <View style={styles.feedContainer}>
-        {activeTab === 'personal' ? <CustomerListScreen /> : <GroupListScreen />}
+        {hasMountedPersonal && (
+          <View style={[styles.tabPane, activeTab !== 'personal' && styles.tabPaneHidden]}>
+            <CustomerListScreen
+              forceSkeleton={activeTab === 'personal' && isSwitchingTab}
+              transitionTick={tabTransitionTick}
+            />
+          </View>
+        )}
+        {hasMountedCircles && (
+          <View style={[styles.tabPane, activeTab !== 'circles' && styles.tabPaneHidden]}>
+            <GroupListScreen
+              forceSkeleton={activeTab === 'circles' && isSwitchingTab}
+              transitionTick={tabTransitionTick}
+            />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -175,14 +233,27 @@ const styles = StyleSheet.create({
     borderBottomColor: '#1E293B',
   },
   profileSection: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    marginRight: 10,
+  },
+  profileTextWrap: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+  },
+  profileTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 0,
   },
   avatar: {
     width: 42,
     height: 42,
     borderRadius: 10,
-    backgroundColor: theme.colors.light.accentYellow,
+    backgroundColor: theme.colors.light.brandTint,
     ...theme.brutal.borderSm,
     alignItems: 'center',
     justifyContent: 'center',
@@ -190,12 +261,15 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 18,
-    fontWeight: '900',
+    fontFamily: theme.typography.fonts.headingBold,
+    fontWeight: '800',
     color: theme.colors.light.inkPrimary,
   },
   workspaceGreeting: {
+    flexShrink: 1,
     fontSize: 15,
-    fontWeight: '900',
+    fontFamily: theme.typography.fonts.headingBold,
+    fontWeight: '700',
     color: theme.colors.light.inkPrimary,
     letterSpacing: -0.2,
   },
@@ -283,5 +357,11 @@ const styles = StyleSheet.create({
   },
   feedContainer: {
     flex: 1,
+  },
+  tabPane: {
+    flex: 1,
+  },
+  tabPaneHidden: {
+    display: 'none',
   },
 });

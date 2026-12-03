@@ -18,6 +18,7 @@ import {
   ExpenseParticipant,
 } from '../types/index';
 import { dataEventHub } from '../core/DataEventHub';
+import { getWatermarkPayload } from '../core/CreatorWatermark';
 
 export interface KhataCircleBackupPackage {
   schemaVersion: number;
@@ -41,6 +42,7 @@ export interface KhataCircleBackupPackage {
     transactionCount: number;
     circleCount: number;
     expenseCount: number;
+    creatorAttribution?: ReturnType<typeof getWatermarkPayload>;
   };
 }
 
@@ -130,6 +132,7 @@ export class BackupRecoveryService {
         transactionCount: personalTransactions.length,
         circleCount: groups.length,
         expenseCount: expenses.length,
+        creatorAttribution: getWatermarkPayload(),
       },
     };
   }
@@ -137,19 +140,71 @@ export class BackupRecoveryService {
   /**
    * Inspect a backup package before restore and compare with local counts
    */
+  /**
+   * Inspect and strictly validate a backup package schema before restore.
+   */
   async inspectBackup(pkg: KhataCircleBackupPackage): Promise<BackupPreview> {
-    if (!pkg || !pkg.user || !pkg.user.id) {
-      return {
-        valid: false,
-        khataCircleId: 'Unknown',
-        backupDate: 'Unknown',
-        customerCount: 0,
-        circleCount: 0,
-        transactionCount: 0,
-        expenseCount: 0,
-        localExistingRecordsCount: 0,
-        error: 'Invalid or corrupt KhataCircle backup package.',
-      };
+    const invalidPreview = (error: string): BackupPreview => ({
+      valid: false,
+      khataCircleId: 'Unknown',
+      backupDate: 'Unknown',
+      customerCount: 0,
+      circleCount: 0,
+      transactionCount: 0,
+      expenseCount: 0,
+      localExistingRecordsCount: 0,
+      error,
+    });
+
+    if (!pkg || typeof pkg !== 'object') {
+      return invalidPreview('Invalid or corrupt KhataCircle backup package.');
+    }
+
+    if (
+      typeof pkg.schemaVersion !== 'number' ||
+      !Number.isInteger(pkg.schemaVersion) ||
+      pkg.schemaVersion < 1 ||
+      pkg.schemaVersion > 10
+    ) {
+      return invalidPreview('Unsupported backup schema version.');
+    }
+
+    if (!pkg.user || typeof pkg.user.id !== 'string' || !pkg.user.id.trim()) {
+      return invalidPreview('Backup package is missing a valid user identity.');
+    }
+
+    if (typeof pkg.user.displayName !== 'string' || !pkg.user.displayName.trim()) {
+      return invalidPreview('Backup package is missing user display name.');
+    }
+
+    const arrayFields = [
+      pkg.customers,
+      pkg.personalTransactions,
+      pkg.groups,
+      pkg.groupMembers,
+      pkg.expenseCycles,
+      pkg.expenses,
+      pkg.expenseParticipants,
+    ];
+    if (arrayFields.some((arr) => arr !== undefined && !Array.isArray(arr))) {
+      return invalidPreview('Backup package contains malformed collection fields.');
+    }
+
+    for (const c of pkg.customers || []) {
+      if (!c || typeof c.id !== 'string' || typeof c.name !== 'string') {
+        return invalidPreview('Backup contains an invalid customer record.');
+      }
+    }
+
+    for (const t of pkg.personalTransactions || []) {
+      if (
+        !t ||
+        typeof t.id !== 'string' ||
+        typeof t.amount !== 'number' ||
+        !Number.isFinite(t.amount)
+      ) {
+        return invalidPreview('Backup contains an invalid transaction record.');
+      }
     }
 
     const localTxs = await this.db.get<{ count: number }>(`SELECT COUNT(*) as count FROM personal_transactions`);

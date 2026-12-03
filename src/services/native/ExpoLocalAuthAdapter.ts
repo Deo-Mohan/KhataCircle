@@ -22,7 +22,6 @@ export class ExpoLocalAuthAdapter {
   private async getModule(): Promise<NativeLocalAuthModule | null> {
     if (this.module) return this.module;
     try {
-      // @ts-expect-error optional peer dependency on mobile
       const mod = await import('expo-local-authentication');
       this.module = mod;
       return this.module;

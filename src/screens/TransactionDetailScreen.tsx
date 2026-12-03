@@ -13,6 +13,7 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,8 +23,11 @@ import { Attachment, PersonalTransaction, TransactionEdit } from '../types/index
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { EditPencilIcon } from '../components/svg/LedgerIcons';
 import { EditHistoryTable } from '../components/EditHistoryTable';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
+import { showUndoSnackbar } from '../components/UndoSnackbar';
 
 type RouteProps = RouteProp<RootStackParamList, 'TransactionDetail'>;
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'TransactionDetail'>;
@@ -32,7 +36,7 @@ export const TransactionDetailScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { transactionId } = route.params;
-  const { app, isOnline, profile } = useApp();
+  const { app, isOnline, profile, colors, isDarkMode, themeMode } = useApp();
 
   const [tx, setTx] = useState<PersonalTransaction | null>(null);
   const [edits, setEdits] = useState<TransactionEdit[]>([]);
@@ -86,46 +90,62 @@ export const TransactionDetailScreen: React.FC = () => {
     void loadData();
   }, [app, transactionId]);
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Move to Recycle Bin',
-      'This transaction will be moved to the Recycle Bin and customer balances will update immediately. You can restore it anytime or delete it permanently from the bin.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Move to Bin',
-          style: 'destructive',
-          onPress: async () => {
-            if (!app) return;
-            setIsDeleting(true);
-            try {
-              await app.transactionRepo.softDeleteTransaction(transactionId, profile?.id);
-              Alert.alert('Moved to Recycle Bin', 'Transaction was safely moved to Recycle Bin.');
-              navigation.goBack();
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : 'Failed to delete';
-              Alert.alert('Error', msg);
-            } finally {
-              setIsDeleting(false);
-            }
-          },
+  const executeSoftDelete = async () => {
+    if (!app) return;
+    setIsDeleting(true);
+    try {
+      await app.transactionRepo.softDeleteTransaction(transactionId, profile?.id);
+      navigation.goBack();
+      showUndoSnackbar({
+        message: 'Transaction moved to Bin',
+        onUndo: async () => {
+          await app.transactionRepo.restoreTransaction(transactionId);
         },
-      ]
-    );
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Error', msg);
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleDelete = () => {
+    const confirmMsg =
+      'This transaction will be moved to the Recycle Bin and customer balances will update immediately. You can restore it anytime or delete it permanently from the bin.';
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Move to Recycle Bin?\n\n${confirmMsg}`)) {
+        void executeSoftDelete();
+      }
+      return;
+    }
+
+    Alert.alert('Move to Recycle Bin', confirmMsg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Move to Bin',
+        style: 'destructive',
+        onPress: () => void executeSoftDelete(),
+      },
+    ]);
   };
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={3} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
 
   if (!tx) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.errorText}>Transaction not found.</Text>
+      <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+        <Text style={[styles.errorText, { color: colors.inkSecondary }]}>Transaction not found.</Text>
       </View>
     );
   }
@@ -133,24 +153,33 @@ export const TransactionDetailScreen: React.FC = () => {
   const isGave = tx.type === 'gave';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+    >
       <OfflineBanner />
 
       {/* Main Amount Card */}
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         {tx.isEdited && (
           <View style={styles.editedHeaderBadge}>
             <Text style={styles.editedHeaderBadgeText}>✏️ EDITED TRANSACTION</Text>
           </View>
         )}
 
-        <Text style={[styles.amountDisplay, isGave ? styles.liabilityText : styles.assetText]}>
+        <Text
+          style={[
+            styles.amountDisplay,
+            { fontFamily: theme.typography.fonts.headingBold },
+            isGave ? styles.liabilityText : styles.assetText,
+          ]}
+        >
           {formatCurrency(tx.amount)}
         </Text>
-        <Text style={styles.typeLabel}>
+        <Text style={[styles.typeLabel, { color: colors.inkSecondary }]}>
           {isGave ? 'Maine Diye (You Gave)' : 'Maine Liye (You Got)'}
         </Text>
-        <Text style={styles.dateLabel}>
+        <Text style={[styles.dateLabel, { color: colors.inkTertiary }]}>
           {new Date(tx.transactionDate).toLocaleDateString(undefined, {
             weekday: 'long',
             year: 'numeric',
@@ -167,24 +196,26 @@ export const TransactionDetailScreen: React.FC = () => {
       </View>
 
       {/* Details Box */}
-      <View style={styles.detailsCard}>
-        <Text style={styles.sectionTitle}>Details</Text>
+      <View style={[styles.detailsCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.sectionTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingSemiBold }]}>
+          Details
+        </Text>
         {tx.note && (
           <View style={styles.detailItem}>
-            <Text style={styles.detailKey}>Note:</Text>
-            <Text style={styles.detailVal}>{tx.note}</Text>
+            <Text style={[styles.detailKey, { color: colors.inkTertiary }]}>Note:</Text>
+            <Text style={[styles.detailVal, { color: colors.inkPrimary }]}>{tx.note}</Text>
           </View>
         )}
         {tx.shopBusinessName && (
           <View style={styles.detailItem}>
-            <Text style={styles.detailKey}>Shop:</Text>
-            <Text style={styles.detailVal}>🏪 {tx.shopBusinessName}</Text>
+            <Text style={[styles.detailKey, { color: colors.inkTertiary }]}>Shop:</Text>
+            <Text style={[styles.detailVal, { color: colors.inkPrimary }]}>🏪 {tx.shopBusinessName}</Text>
           </View>
         )}
         {tx.locationAddress && (
           <View style={styles.detailItem}>
-            <Text style={styles.detailKey}>Location:</Text>
-            <Text style={styles.detailVal}>📍 {tx.locationAddress}</Text>
+            <Text style={[styles.detailKey, { color: colors.inkTertiary }]}>Location:</Text>
+            <Text style={[styles.detailVal, { color: colors.inkPrimary }]}>📍 {tx.locationAddress}</Text>
           </View>
         )}
       </View>
@@ -263,17 +294,30 @@ export const TransactionDetailScreen: React.FC = () => {
             {isTogglingCalculated ? (
               <ActivityIndicator color={tx.isCalculated ? '#B45309' : '#FFFFFF'} />
             ) : (
-              <Text style={[styles.calculatedBtnText, tx.isCalculated && styles.calculatedBtnTextActive]}>
+              <Text
+                style={[styles.calculatedBtnText, tx.isCalculated && styles.calculatedBtnTextActive]}
+                numberOfLines={1}
+              >
                 {tx.isCalculated
-                  ? '✓ Declared Calculated Till Here (Tap to Remove)'
-                  : '⚡ Declare as Calculated Till This Transaction'}
+                  ? '✓ Calculated Here (Tap to Undo)'
+                  : '⚡ Mark Calculated Here'}
               </Text>
             )}
           </TouchableOpacity>
         )}
 
         <TouchableOpacity
-          style={styles.editBtn}
+          style={[
+            styles.editBtn,
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 7,
+              backgroundColor: colors.brandTint,
+              borderColor: colors.brandPrimary,
+            },
+          ]}
           onPress={() =>
             navigation.navigate('AddTransaction', {
               customerId: tx.customerId,
@@ -282,19 +326,23 @@ export const TransactionDetailScreen: React.FC = () => {
           }
           activeOpacity={0.8}
         >
-          <Text style={styles.editBtnText}>✏️ Edit Transaction</Text>
+          <EditPencilIcon size={15} color={colors.brandPrimary} />
+          <Text style={[styles.editBtnText, { color: colors.brandPrimary }]}>Edit</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.deleteBtn}
+          style={[
+            styles.deleteBtn,
+            { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary },
+          ]}
           onPress={handleDelete}
           disabled={isDeleting}
           activeOpacity={0.8}
         >
           {isDeleting ? (
-            <ActivityIndicator color="#EF4444" />
+            <ActivityIndicator color={colors.liabilityPrimary} />
           ) : (
-            <Text style={styles.deleteBtnText}>🗑️ Move to Bin</Text>
+            <Text style={[styles.deleteBtnText, { color: colors.liabilityPrimary }]}>🗑️ Move to Bin</Text>
           )}
         </TouchableOpacity>
       </View>

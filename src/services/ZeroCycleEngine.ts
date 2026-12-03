@@ -213,13 +213,18 @@ export class ZeroCycleEngine {
       settlementInstructions: preview.settlementInstructions
     });
 
+    const baseTitle = (activeCycle.cycleTitle || `Cycle #${activeCycle.cycleNumber}`)
+      .replace(/\s*\(Active\)\s*$/i, '')
+      .trim();
+    const archivedCycleTitle = `${baseTitle} (Closed)`;
+
     await this.db.transaction(async (adapter) => {
       // 1. Lock active cycle as ARCHIVED
       await adapter.run(
         `UPDATE expense_cycles 
-         SET status = 'archived', closed_date = ?, settlement_snapshot = ?, updated_at = ?, sync_status = 'pending'
+         SET status = 'archived', cycle_title = ?, closed_date = ?, settlement_snapshot = ?, updated_at = ?, sync_status = 'pending'
          WHERE id = ?`,
-        [now, settlementSnapshot, now, activeCycle.id]
+        [archivedCycleTitle, now, settlementSnapshot, now, activeCycle.id]
       );
 
       // 2. Insert new active cycle starting at ₹0.00
@@ -255,6 +260,7 @@ export class ZeroCycleEngine {
         payload: {
           id: activeCycle.id,
           status: 'archived',
+          cycleTitle: archivedCycleTitle,
           closedDate: now,
           settlementSnapshot
         }

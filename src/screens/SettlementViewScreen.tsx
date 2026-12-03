@@ -18,15 +18,19 @@ import { RootStackParamList } from '../navigation/types';
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
-import { QrCodeIcon } from '../components/svg/LedgerIcons';
+import { QrCodeIcon, WhatsAppBubbleIcon } from '../components/svg/LedgerIcons';
 import { UpiQrModal } from '../components/UpiQrModal';
 import { validateUpiId, buildUpiUri } from '../utils/upi';
+import { useApp } from '../context/AppContext';
+import { formatPolitePaymentReminder, ReminderTone } from '../utils/whatsappSummary';
+import { shareToWhatsAppOrSystem } from '../utils/clipboard';
 
 type RouteProps = RouteProp<RootStackParamList, 'SettlementView'>;
 
 export const SettlementViewScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation();
+  const { app, colors } = useApp();
   const { amount, payeeName, payeeUpiId } = route.params;
   const [showQr, setShowQr] = useState(false);
 
@@ -88,14 +92,16 @@ export const SettlementViewScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
       <View style={styles.content}>
-        <View style={styles.card}>
-          <Text style={styles.headerLabel}>Direct Settlement</Text>
-          <Text style={styles.amountDisplay}>{formatCurrency(amount)}</Text>
-          <Text style={styles.payeeLabel}>Paying to: {payeeName}</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.headerLabel, { color: colors.inkTertiary }]}>Direct Settlement</Text>
+          <Text style={[styles.amountDisplay, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+            {formatCurrency(amount)}
+          </Text>
+          <Text style={[styles.payeeLabel, { color: colors.inkSecondary }]}>Paying to: {payeeName}</Text>
           {isUpiValid ? (
             <View style={styles.upiRow}>
               <View style={{ flex: 1, marginRight: 8 }}>
@@ -147,6 +153,50 @@ export const SettlementViewScreen: React.FC = () => {
             activeOpacity={0.8}
           >
             <Text style={styles.cashBtnText}>Mark Settled in Cash / External</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.cashBtn,
+              {
+                marginTop: 10,
+                flexDirection: 'row',
+                gap: 8,
+                backgroundColor: colors.surface2,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+            onPress={async () => {
+              let tone: ReminderTone = 'polite';
+              let includeUpi = true;
+              if (app) {
+                const [tonePref, upiPref] = await Promise.all([
+                  app.secureStorage.get('kc_pref_reminder_tone'),
+                  app.secureStorage.get('kc_pref_include_upi_in_reminders'),
+                ]);
+                if (tonePref === 'polite' || tonePref === 'short' || tonePref === 'formal') {
+                  tone = tonePref;
+                }
+                if (upiPref !== null) {
+                  includeUpi = upiPref === 'true';
+                }
+              }
+              const msg = formatPolitePaymentReminder({
+                recipientName: payeeName,
+                amountRupees: amount,
+                upiId: includeUpi && isUpiValid ? cleanUpi : undefined,
+                upiLink: includeUpi ? upiLink || undefined : undefined,
+                tone,
+                includeUpi,
+              });
+              void shareToWhatsAppOrSystem(msg, 'KhataCircle Settlement Reminder');
+            }}
+            activeOpacity={0.8}
+          >
+            <WhatsAppBubbleIcon size={16} color={colors.brandPrimary} />
+            <Text style={[styles.cashBtnText, { color: colors.brandPrimary }]}>
+              WhatsApp
+            </Text>
           </TouchableOpacity>
         </View>
       </View>

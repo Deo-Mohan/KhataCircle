@@ -27,7 +27,7 @@ export const GroupInviteScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation();
   const { groupId } = route.params;
-  const { app, profile, isOnline } = useApp();
+  const { app, profile, isOnline, colors } = useApp();
 
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [connections, setConnections] = useState<UserConnection[]>([]);
@@ -98,7 +98,7 @@ export const GroupInviteScreen: React.FC = () => {
   const uninvitedConnections = connections.filter((c) => !memberEmails.has(c.targetEmail.toLowerCase()));
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
       <FlatList
@@ -107,14 +107,16 @@ export const GroupInviteScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         ListHeaderComponent={
           <>
-            <Text style={styles.header}>Circle Members & Invites</Text>
-            <Text style={styles.subHeader}>
+            <Text style={[styles.header, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+              Circle Members & Invites
+            </Text>
+            <Text style={[styles.subHeader, { color: colors.inkSecondary }]}>
               Only accepted active members participate in shared expense cycles.
             </Text>
 
             {/* Invite from Connected Friends Section */}
             <View style={styles.inviteSection}>
-              <Text style={styles.sectionTitle}>Invite Connected Friends</Text>
+              <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Invite Connected Friends</Text>
               {uninvitedConnections.length === 0 ? (
                 <View style={styles.emptyNotice}>
                   <Text style={styles.emptyNoticeText}>

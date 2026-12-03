@@ -89,8 +89,8 @@ export class MockRemoteSyncProvider implements RemoteSyncProvider {
 let supabaseInstance: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
-  const url = process.env['EXPO_PUBLIC_SUPABASE_URL'] || process.env['SUPABASE_URL'];
-  const anonKey = process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY'] || process.env['SUPABASE_ANON_KEY'];
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL || process.env['SUPABASE_URL'];
+  const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env['SUPABASE_ANON_KEY'];
 
   if (!url || !anonKey) {
     return null;
@@ -106,5 +106,108 @@ export function getSupabaseClient(): SupabaseClient | null {
   }
 
   return supabaseInstance;
+}
+
+const ENTITY_TABLE_MAP: Record<string, string> = {
+  profile: 'profiles',
+  customer: 'customers',
+  personal_transaction: 'personal_transactions',
+  transaction: 'personal_transactions',
+  group: 'groups',
+  group_member: 'group_members',
+  expense_cycle: 'expense_cycles',
+  expense: 'expenses',
+  expense_participant: 'expense_participants',
+  attachment: 'attachments',
+  user_connection: 'user_connections',
+  group_invitation: 'group_invitations',
+  notification: 'notifications',
+  circle_join_token: 'circle_join_tokens',
+  circle_join_request: 'circle_join_requests',
+};
+
+function toSnakeKey(key: string): string {
+  return key.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`);
+}
+
+function normalizeRecordForPostgres(payload: Record<string, unknown>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (k === 'idempotency_key' || v === undefined) continue;
+    row[toSnakeKey(k)] = v;
+  }
+  return row;
+}
+
+/**
+ * Live Supabase RemoteSyncProvider using @supabase/supabase-js REST & Storage APIs.
+ */
+export class SupabaseRemoteSyncProvider implements RemoteSyncProvider {
+  constructor(private client: SupabaseClient) {}
+
+  private resolveTable(entityType: string): string {
+    return ENTITY_TABLE_MAP[entityType] || entityType;
+  }
+
+  async uploadRecord(
+    entityType: string,
+    payload: Record<string, unknown>
+  ): Promise<{ success: boolean; error?: string }> {
+    const table = this.resolveTable(entityType);
+    const row = normalizeRecordForPostgres(payload);
+    if (!row['updated_at']) {
+      row['updated_at'] = new Date().toISOString();
+    }
+
+    const { error } = await this.client.from(table).upsert(row, { onConflict: 'id' });
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    return { success: true };
+  }
+
+  async uploadAttachment(
+    path: string,
+    fileData: Blob | Uint8Array,
+    mimeType: string
+  ): Promise<{ remoteUrl?: string; error?: string }> {
+    const { error } = await this.client.storage.from('receipts').upload(path, fileData, {
+      contentType: mimeType,
+      upsert: true,
+    });
+    if (error) {
+      return { error: error.message };
+    }
+    const { data } = this.client.storage.from('receipts').getPublicUrl(path);
+    return { remoteUrl: data.publicUrl };
+  }
+
+  async fetchRemoteChanges(
+    entityType: string,
+    sinceTimestamp?: string
+  ): Promise<Record<string, unknown>[]> {
+    const table = this.resolveTable(entityType);
+    let query = this.client.from(table).select('*');
+    if (sinceTimestamp && !sinceTimestamp.startsWith('1970')) {
+      query = query.gte('updated_at', sinceTimestamp);
+    }
+    const { data, error } = await query;
+    if (error) {
+      throw new Error(error.message);
+    }
+    return (data as Record<string, unknown>[]) || [];
+  }
+}
+
+/**
+ * Returns a live SupabaseRemoteSyncProvider when EXPO_PUBLIC_SUPABASE_URL &
+ * EXPO_PUBLIC_SUPABASE_ANON_KEY are configured; otherwise falls back to MockRemoteSyncProvider.
+ */
+export function createRemoteSyncProvider(): RemoteSyncProvider {
+  const client = getSupabaseClient();
+  if (client) {
+    return new SupabaseRemoteSyncProvider(client);
+  }
+  return new MockRemoteSyncProvider();
 }
 

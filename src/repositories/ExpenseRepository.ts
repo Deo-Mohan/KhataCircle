@@ -173,6 +173,28 @@ export class ExpenseRepository {
     return { expense, participants };
   }
 
+  /**
+   * Scoped lookup of expense participants for a given set of expense IDs,
+   * avoiding full-table scans on expense_participants.
+   */
+  async getParticipantsForExpenses(expenseIds: string[]): Promise<ExpenseParticipant[]> {
+    if (!expenseIds || expenseIds.length === 0) return [];
+    const groups = await Promise.all(
+      expenseIds.map((expId) =>
+        this.db.all<any>(`SELECT * FROM expense_participants WHERE expense_id = ?`, [expId])
+      )
+    );
+    return groups.flat().map((p) => ({
+      id: p.id,
+      expenseId: p.expenseId || p.expense_id,
+      profileId: p.profileId || p.profile_id,
+      allocatedShare: Number(p.allocatedShare !== undefined ? p.allocatedShare : p.allocated_share) || 0,
+      isManualOverride: p.isManualOverride !== undefined ? p.isManualOverride : p.is_manual_override === 1,
+      createdAt: p.createdAt || p.created_at || '',
+      updatedAt: p.updatedAt || p.updated_at || '',
+    }));
+  }
+
   async getExpenseById(id: string): Promise<{ expense: GroupExpense; participants: ExpenseParticipant[] } | null> {
     const r = await this.db.get<{
       id: string;
@@ -348,10 +370,20 @@ export class ExpenseRepository {
     const newDate = updates.expenseDate !== undefined ? updates.expenseDate : existing.expense.expenseDate;
     const newShop = updates.shopBusinessName !== undefined ? updates.shopBusinessName : existing.expense.shopBusinessName;
 
+    const participantsChanged = Boolean(
+      updates.participantsWithShares ||
+        (updates.participantProfileIds &&
+          updates.participantProfileIds.slice().sort().join(',') !==
+            existing.participants.map((p) => p.profileId).sort().join(','))
+    );
+
     const hasChanged =
       newAmount !== existing.expense.totalAmount ||
       newDescription !== existing.expense.description ||
       newDate !== existing.expense.expenseDate ||
+      newPayer !== existing.expense.payerProfileId ||
+      (newShop || '') !== (existing.expense.shopBusinessName || '') ||
+      participantsChanged ||
       Boolean(updates.billsDeleted);
 
     const newVersion = existing.expense.version + 1;

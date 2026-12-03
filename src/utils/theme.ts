@@ -4,6 +4,40 @@
  * clean typography, and zero dead whitespace.
  */
 
+export type ThemeMode = 'light' | 'walnut' | 'dark';
+
+export interface ThemePalette {
+  canvas: string;
+  surface1: string;
+  surface2: string;
+  surfaceMuted: string;
+  borderBold: string;
+  borderSubtle: string;
+  borderStrong: string;
+  inkPrimary: string;
+  inkSecondary: string;
+  inkTertiary: string;
+  brandPrimary: string;
+  brandHover: string;
+  brandTint: string;
+  assetPrimary: string;
+  assetDark: string;
+  assetBg: string;
+  assetSurface: string;
+  liabilityPrimary: string;
+  liabilityDark: string;
+  liabilityBg: string;
+  liabilitySurface: string;
+  accentYellow: string;
+  accentYellowBg: string;
+  accentCyan: string;
+  accentPurple: string;
+  zeroObsidian: string;
+  zeroRadiant: string;
+  zeroSurface: string;
+  neutral: string;
+}
+
 export const theme = {
   colors: {
     light: {
@@ -30,7 +64,7 @@ export const theme = {
       liabilityDark: '#B91C1C',
       liabilityBg: '#FEF2F2',
       liabilitySurface: '#FEE2E2',
-      // Neo-Brutalist Pop Accents
+      // Pop Accents
       accentYellow: '#FACC15',
       accentYellowBg: '#FEF9C3',
       accentCyan: '#06B6D4',
@@ -40,6 +74,40 @@ export const theme = {
       zeroRadiant: '#06B6D4',
       zeroSurface: '#1E293B',
       neutral: '#64748B',
+    },
+    walnut: {
+      canvas: '#F9EBDE', // Linen warm paper background
+      surface1: '#FFFDF9', // Warm ivory surface
+      surface2: '#F1DFCE', // Warm sand surface
+      surfaceMuted: '#E6CEBA',
+      borderBold: '#815854', // Walnut ink border
+      borderSubtle: '#DFC7B4',
+      borderStrong: '#6B4541', // Deep Walnut
+      inkPrimary: '#4A2E2B', // Deep Espresso-Walnut
+      inkSecondary: '#815854', // Walnut (5.19:1 AA contrast on Linen)
+      inkTertiary: '#9E7672',
+      brandPrimary: '#815854', // Walnut primary action & accent
+      brandHover: '#6B4541',
+      brandTint: '#F3E1D3',
+      // Asset
+      assetPrimary: '#10B981',
+      assetDark: '#047857',
+      assetBg: '#ECFDF5',
+      assetSurface: '#D1FAE5',
+      // Liability
+      liabilityPrimary: '#EF4444',
+      liabilityDark: '#B91C1C',
+      liabilityBg: '#FEF2F2',
+      liabilitySurface: '#FEE2E2',
+      // Warm Paper & Ink Accents
+      accentYellow: '#F3E1D3',
+      accentYellowBg: '#F9EBDE',
+      accentCyan: '#06B6D4',
+      accentPurple: '#815854',
+      zeroObsidian: '#2C1B19',
+      zeroRadiant: '#D97706',
+      zeroSurface: '#3E2723',
+      neutral: '#815854',
     },
     dark: {
       canvas: '#090D16',
@@ -76,8 +144,19 @@ export const theme = {
     }
   },
   typography: {
-    fontDisplay: 'System',
-    fontBody: 'System',
+    fontDisplay: 'Fraunces_700Bold',
+    fontBody: 'Inter_400Regular',
+    fonts: {
+      headingRegular: 'Fraunces_400Regular',
+      headingSemiBold: 'Fraunces_600SemiBold',
+      headingBold: 'Fraunces_700Bold',
+      headingExtraBold: 'Fraunces_800ExtraBold',
+      bodyRegular: 'Inter_400Regular',
+      bodyMedium: 'Inter_500Medium',
+      bodySemiBold: 'Inter_600SemiBold',
+      bodyBold: 'Inter_700Bold',
+      bodyExtraBold: 'Inter_800ExtraBold',
+    },
     sizes: {
       displayHero: 36,
       displayLg: 28,
@@ -107,7 +186,7 @@ export const theme = {
     xl: 20,
     full: 9999,
   },
-  // Neo-Brutalist Tactile Styles
+  // Neo-Brutalist / Tactile Styles
   brutal: {
     border: {
       borderWidth: 2,
@@ -177,4 +256,10 @@ export const theme = {
   }
 } as const;
 
-export type ThemeColors = typeof theme.colors.light;
+export function getThemePalette(mode: ThemeMode): ThemePalette {
+  if (mode === 'dark') return theme.colors.dark;
+  if (mode === 'walnut') return theme.colors.walnut;
+  return theme.colors.light;
+}
+
+export type ThemeColors = ThemePalette;

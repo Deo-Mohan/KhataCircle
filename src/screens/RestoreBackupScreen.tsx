@@ -24,6 +24,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { BackupPreview } from '../services/BackupRecoveryService';
+import { PinPromptModal } from '../components/PinPromptModal';
 
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
 
@@ -34,6 +35,7 @@ export const RestoreBackupScreen: React.FC = () => {
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
+  const [pendingRestoreMode, setPendingRestoreMode] = useState<'merge' | 'replace' | null>(null);
 
   const handleScanForBackup = async () => {
     if (!app) return;
@@ -77,7 +79,11 @@ export const RestoreBackupScreen: React.FC = () => {
     }
   };
 
-  const handleConfirmRestore = (mode: 'merge' | 'replace') => {
+  const handleConfirmRestore = async (mode: 'merge' | 'replace') => {
+    if (app && (await app.appLock.isAppLockEnabled())) {
+      setPendingRestoreMode(mode);
+      return;
+    }
     const title = mode === 'replace' ? 'Restore & Replace Local Data?' : 'Merge Safely With Local Data?';
     const desc =
       mode === 'replace'
@@ -183,6 +189,20 @@ export const RestoreBackupScreen: React.FC = () => {
           </View>
         </View>
       )}
+      <PinPromptModal
+        visible={Boolean(pendingRestoreMode)}
+        title="Confirm Backup Restore"
+        subtitle="Enter your 4-digit security PIN before restoring backup data."
+        confirmLabel="Restore Data"
+        onSuccess={async () => {
+          const mode = pendingRestoreMode;
+          setPendingRestoreMode(null);
+          if (mode) {
+            await executeRestore(mode);
+          }
+        }}
+        onClose={() => setPendingRestoreMode(null)}
+      />
     </ScrollView>
   );
 };

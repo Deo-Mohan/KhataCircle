@@ -25,7 +25,6 @@ export class ExpoSecureStoreAdapter implements SecureStorageProvider {
     if (this.module) return this.module;
     try {
       // Dynamic import to avoid runtime crashes in Node / test environments
-      // @ts-expect-error optional peer dependency on mobile
       const mod = await import('expo-secure-store');
       this.module = mod;
       return this.module;

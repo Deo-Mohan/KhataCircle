@@ -119,7 +119,9 @@ export const ZeroCycleModalScreen: React.FC = () => {
           <Text style={styles.ceremonyIcon}>⟳</Text>
         </View>
 
-        <Text style={styles.title}>Close & Zero This Cycle?</Text>
+        <Text style={[styles.title, { fontFamily: theme.typography.fonts.headingBold }]}>
+          Close & Zero This Cycle?
+        </Text>
         <Text style={styles.subtitle}>
           This will finalize {preview.currentCycle.cycleTitle} and initialize a fresh slate starting at ₹0.00.
         </Text>

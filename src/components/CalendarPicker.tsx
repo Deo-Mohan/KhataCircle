@@ -11,6 +11,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useApp } from '../context/AppContext';
 
 interface CalendarPickerProps {
   selectedDate: Date;
@@ -43,6 +44,7 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
   showPresets = false,
   onClose,
 }) => {
+  const { colors } = useApp();
   const [viewYear, setViewYear] = useState(selectedDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(selectedDate.getMonth()); // 0-11
 
@@ -120,16 +122,20 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
   };
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
       {/* Optional Preset Chips row (rendered only if explicitly requested) */}
       {showPresets && (
-        <View style={styles.presetsRow}>
-          <Text style={styles.titleText}>{title}</Text>
+        <View style={[styles.presetsRow, { borderBottomColor: colors.borderSubtle }]}>
+          <Text style={[styles.titleText, { color: colors.inkTertiary }]}>{title}</Text>
           <View style={styles.quickChips}>
             <TouchableOpacity
               style={[
                 styles.presetChip,
-                today.toDateString() === selectedDate.toDateString() && styles.presetChipActive,
+                { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                today.toDateString() === selectedDate.toDateString() && {
+                  backgroundColor: colors.brandTint,
+                  borderColor: colors.brandPrimary,
+                },
               ]}
               onPress={handleSelectToday}
               activeOpacity={0.7}
@@ -137,8 +143,8 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
               <Text
                 style={[
                   styles.presetChipText,
-                  today.toDateString() === selectedDate.toDateString() &&
-                    styles.presetChipTextActive,
+                  { color: colors.inkSecondary },
+                  today.toDateString() === selectedDate.toDateString() && { color: colors.brandPrimary },
                 ]}
               >
                 Today
@@ -148,11 +154,12 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
             <TouchableOpacity
               style={[
                 styles.presetChip,
+                { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
                 (() => {
                   const y = new Date();
                   y.setDate(y.getDate() - 1);
                   return y.toDateString() === selectedDate.toDateString();
-                })() && styles.presetChipActive,
+                })() && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
               ]}
               onPress={handleSelectYesterday}
               activeOpacity={0.7}
@@ -160,11 +167,12 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
               <Text
                 style={[
                   styles.presetChipText,
+                  { color: colors.inkSecondary },
                   (() => {
                     const y = new Date();
                     y.setDate(y.getDate() - 1);
                     return y.toDateString() === selectedDate.toDateString();
-                  })() && styles.presetChipTextActive,
+                  })() && { color: colors.brandPrimary },
                 ]}
               >
                 Yesterday
@@ -175,29 +183,29 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
       )}
 
       {/* Month & Year Navigation Header with tactile thumb controls */}
-      <View style={styles.monthNavRow}>
+      <View style={[styles.monthNavRow, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
         <TouchableOpacity
-          style={styles.navArrowBtn}
+          style={[styles.navArrowBtn, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
           onPress={handlePrevMonth}
           activeOpacity={0.7}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Text style={styles.navArrowText}>‹</Text>
+          <Text style={[styles.navArrowText, { color: colors.inkPrimary }]}>‹</Text>
         </TouchableOpacity>
 
         <View style={styles.monthYearCenter}>
-          <Text style={styles.monthYearText}>
-            {MONTH_NAMES[viewMonth]} <Text style={styles.yearText}>{viewYear}</Text>
+          <Text style={[styles.monthYearText, { color: colors.inkPrimary }]}>
+            {MONTH_NAMES[viewMonth]} <Text style={[styles.yearText, { color: colors.inkSecondary }]}>{viewYear}</Text>
           </Text>
         </View>
 
         <TouchableOpacity
-          style={styles.navArrowBtn}
+          style={[styles.navArrowBtn, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
           onPress={handleNextMonth}
           activeOpacity={0.7}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Text style={styles.navArrowText}>›</Text>
+          <Text style={[styles.navArrowText, { color: colors.inkPrimary }]}>›</Text>
         </TouchableOpacity>
       </View>
 
@@ -208,6 +216,7 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
             <Text
               style={[
                 styles.weekdayText,
+                { color: colors.inkTertiary },
                 (i === 0 || i === 6) && styles.weekendText,
               ]}
             >
@@ -230,8 +239,13 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
               <TouchableOpacity
                 style={[
                   styles.dayButton,
-                  cell.isSelected && styles.dayButtonSelected,
-                  cell.isToday && !cell.isSelected && styles.dayButtonToday,
+                  cell.isSelected && { backgroundColor: colors.brandPrimary, shadowColor: colors.brandPrimary },
+                  cell.isToday &&
+                    !cell.isSelected && {
+                      backgroundColor: colors.brandTint,
+                      borderWidth: 1.5,
+                      borderColor: colors.brandPrimary,
+                    },
                 ]}
                 onPress={() => handleSelectDay(cell.day!)}
                 activeOpacity={0.7}
@@ -239,13 +253,16 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
                 <Text
                   style={[
                     styles.dayText,
+                    { color: colors.inkPrimary },
                     cell.isSelected && styles.dayTextSelected,
-                    cell.isToday && !cell.isSelected && styles.dayTextToday,
+                    cell.isToday && !cell.isSelected && { color: colors.brandPrimary, fontWeight: '800' },
                   ]}
                 >
                   {cell.day}
                 </Text>
-                {cell.isToday && !cell.isSelected && <View style={styles.todayIndicatorDot} />}
+                {cell.isToday && !cell.isSelected && (
+                  <View style={[styles.todayIndicatorDot, { backgroundColor: colors.brandPrimary }]} />
+                )}
               </TouchableOpacity>
             </View>
           );
@@ -253,10 +270,10 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
       </View>
 
       {/* Selected Date Summary & Done Footer */}
-      <View style={styles.selectedFooter}>
+      <View style={[styles.selectedFooter, { borderTopColor: colors.borderSubtle }]}>
         <View style={styles.selectedDateBadge}>
-          <Text style={styles.selectedDateLabel}>Date:</Text>
-          <Text style={styles.selectedDateValue}>
+          <Text style={[styles.selectedDateLabel, { color: colors.inkTertiary }]}>Date:</Text>
+          <Text style={[styles.selectedDateValue, { color: colors.inkPrimary }]}>
             {selectedDate.toLocaleDateString('en-IN', {
               weekday: 'short',
               day: 'numeric',
@@ -268,11 +285,11 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
 
         {onClose && (
           <TouchableOpacity
-            style={styles.doneBtn}
+            style={[styles.doneBtn, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}
             onPress={onClose}
             activeOpacity={0.7}
           >
-            <Text style={styles.doneBtnText}>Done ✓</Text>
+            <Text style={[styles.doneBtnText, { color: colors.brandPrimary }]}>Done ✓</Text>
           </TouchableOpacity>
         )}
       </View>

@@ -15,7 +15,18 @@ const STORAGE_KEYS = {
   BIOMETRICS_ENABLED: 'kc_app_lock_biometrics_enabled',
   AUTO_LOCK_TIMEOUT: 'kc_app_lock_auto_timeout',
   LAST_ACTIVE_TIME: 'kc_app_lock_last_active',
+  FAILED_ATTEMPTS: 'kc_app_lock_failed_attempts',
+  LOCKOUT_UNTIL: 'kc_app_lock_lockout_until',
 };
+
+export const MAX_PIN_FAILED_ATTEMPTS = 5;
+export const PIN_LOCKOUT_DURATION_MS = 30_000;
+
+export interface PinLockoutStatus {
+  isLockedOut: boolean;
+  remainingSeconds: number;
+  failedAttempts: number;
+}
 
 export class AppLockService {
   private isLocked = false;
@@ -39,7 +50,40 @@ export class AppLockService {
 
     await this.secureStorage.set(STORAGE_KEYS.PIN_SALT, salt);
     await this.secureStorage.set(STORAGE_KEYS.PIN_HASH, hash);
+    await this.clearLockoutState();
     return true;
+  }
+
+  /**
+   * Returns current brute-force lockout state persisted in SecureStorage.
+   */
+  async getLockoutStatus(): Promise<PinLockoutStatus> {
+    const rawAttempts = await this.secureStorage.get(STORAGE_KEYS.FAILED_ATTEMPTS);
+    const rawUntil = await this.secureStorage.get(STORAGE_KEYS.LOCKOUT_UNTIL);
+    const failedAttempts = Math.max(0, parseInt(rawAttempts || '0', 10) || 0);
+    const lockoutUntil = parseInt(rawUntil || '0', 10) || 0;
+    const now = Date.now();
+
+    if (lockoutUntil > now) {
+      return {
+        isLockedOut: true,
+        remainingSeconds: Math.max(1, Math.ceil((lockoutUntil - now) / 1000)),
+        failedAttempts,
+      };
+    }
+
+    // Expired cooldown: clear lockout timestamp cleanly
+    if (lockoutUntil > 0 && lockoutUntil <= now) {
+      await this.clearLockoutState();
+      return { isLockedOut: false, remainingSeconds: 0, failedAttempts: 0 };
+    }
+
+    return { isLockedOut: false, remainingSeconds: 0, failedAttempts };
+  }
+
+  private async clearLockoutState(): Promise<void> {
+    await this.secureStorage.remove(STORAGE_KEYS.FAILED_ATTEMPTS);
+    await this.secureStorage.remove(STORAGE_KEYS.LOCKOUT_UNTIL);
   }
 
   /**
@@ -58,9 +102,14 @@ export class AppLockService {
   }
 
   /**
-   * Verify entered PIN against stored salted hash
+   * Verify entered PIN against stored salted hash with brute-force lockout protection.
    */
   async verifyPin(enteredPin: string): Promise<boolean> {
+    const lockout = await this.getLockoutStatus();
+    if (lockout.isLockedOut) {
+      return false;
+    }
+
     const salt = await this.secureStorage.get(STORAGE_KEYS.PIN_SALT);
     const storedHash = await this.secureStorage.get(STORAGE_KEYS.PIN_HASH);
 
@@ -73,10 +122,21 @@ export class AppLockService {
 
     if (isValid) {
       this.isLocked = false;
+      await this.clearLockoutState();
       await this.recordActivity();
+      return true;
     }
 
-    return isValid;
+    const nextAttempts = lockout.failedAttempts + 1;
+    await this.secureStorage.set(STORAGE_KEYS.FAILED_ATTEMPTS, String(nextAttempts));
+    if (nextAttempts >= MAX_PIN_FAILED_ATTEMPTS) {
+      await this.secureStorage.set(
+        STORAGE_KEYS.LOCKOUT_UNTIL,
+        String(Date.now() + PIN_LOCKOUT_DURATION_MS)
+      );
+    }
+
+    return false;
   }
 
   /**
@@ -91,6 +151,7 @@ export class AppLockService {
     await this.secureStorage.remove(STORAGE_KEYS.PIN_SALT);
     await this.secureStorage.remove(STORAGE_KEYS.PIN_HASH);
     await this.secureStorage.remove(STORAGE_KEYS.BIOMETRICS_ENABLED);
+    await this.clearLockoutState();
     this.isLocked = false;
     return true;
   }
@@ -102,6 +163,7 @@ export class AppLockService {
     await this.secureStorage.remove(STORAGE_KEYS.PIN_SALT);
     await this.secureStorage.remove(STORAGE_KEYS.PIN_HASH);
     await this.secureStorage.remove(STORAGE_KEYS.BIOMETRICS_ENABLED);
+    await this.clearLockoutState();
     this.isLocked = false;
   }
 

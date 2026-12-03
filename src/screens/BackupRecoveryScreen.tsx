@@ -23,12 +23,13 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
+import { GoogleLogoIcon } from '../components/svg/LedgerIcons';
 
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
 
 export const BackupRecoveryScreen: React.FC = () => {
   const navigation = useNavigation<NavProps>();
-  const { app, profile } = useApp();
+  const { app, profile, colors } = useApp();
 
   const [retentionInfo, setRetentionInfo] = useState<{
     retentionDays: number;
@@ -94,8 +95,8 @@ export const BackupRecoveryScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#4F46E5" />
+      <View style={[styles.container, { backgroundColor: colors.canvas, justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={colors.brandPrimary} />
       </View>
     );
   }
@@ -117,7 +118,10 @@ export const BackupRecoveryScreen: React.FC = () => {
 
       {/* 1. Google Account Connection Section */}
       <View style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>Google Account Recovery</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <GoogleLogoIcon size={22} />
+          <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Google Account Recovery</Text>
+        </View>
         <Text style={styles.sectionDesc}>
           Connect your Google account to enable cross-device restoration and safe cloud recovery if you lose your phone. Your local data remains active even without Google.
         </Text>

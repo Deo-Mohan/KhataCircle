@@ -8,6 +8,8 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, LayoutChangeEvent } from 'react-native';
 import Svg, { Rect, Line, Text as SvgText, G } from 'react-native-svg';
 import { formatCurrency } from '../utils/money';
+import { useApp } from '../context/AppContext';
+import { EmptyGraphIllustration } from './EmptyGraphIllustration';
 
 export interface BarChartSeries {
   key: string;
@@ -38,6 +40,7 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
   yAxisLabel = 'Amount (₹)',
   xAxisLabel = 'Month',
 }) => {
+  const { colors } = useApp();
   const [containerWidth, setContainerWidth] = useState<number>(340);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
@@ -50,8 +53,11 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
 
   if (!data || data.length === 0) {
     return (
-      <View style={[styles.emptyContainer, { height }]}>
-        <Text style={styles.emptyText}>No monthly activity recorded yet.</Text>
+      <View style={[styles.emptyContainer, { height, backgroundColor: colors.surface2 }]}>
+        <EmptyGraphIllustration size={80} />
+        <Text style={[styles.emptyText, { color: colors.inkSecondary }]}>
+          No monthly activity recorded yet.
+        </Text>
       </View>
     );
   }
@@ -342,6 +348,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#F8FAFC',
     borderRadius: 16,
+    gap: 8,
+    padding: 16,
   },
   emptyText: {
     fontSize: 12,

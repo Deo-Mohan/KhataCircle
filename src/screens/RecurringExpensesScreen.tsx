@@ -45,7 +45,7 @@ const PRESETS: PresetItem[] = [
 export const RecurringExpensesScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const { groupId } = route.params;
-  const { app, profile } = useApp();
+  const { app, profile, colors } = useApp();
 
   const [bills, setBills] = useState<RecurringExpense[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
@@ -254,31 +254,31 @@ export const RecurringExpensesScreen: React.FC = () => {
   const currentMonthStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
       <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
         {/* Hero Summary Card */}
-        <View style={styles.heroCard}>
+        <View style={[styles.heroCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <DecorativeCorner variant="brand" size={90} opacity={0.25} position="top-right" />
-          <Text style={styles.heroSub}>MONTHLY FIXED COMMITMENTS</Text>
-          <Text style={styles.heroAmount}>{formatCurrency(totalMonthly)}</Text>
+          <Text style={[styles.heroSub, { color: colors.inkTertiary }]}>MONTHLY FIXED COMMITMENTS</Text>
+          <Text style={[styles.heroAmount, { color: colors.inkPrimary }]}>{formatCurrency(totalMonthly)}</Text>
           <View style={styles.heroMetaRow}>
-            <View style={styles.heroCountBadge}>
-              <Text style={styles.heroCountText}>
+            <View style={[styles.heroCountBadge, { backgroundColor: colors.brandTint }]}>
+              <Text style={[styles.heroCountText, { color: colors.brandPrimary }]}>
                 {bills.filter((b) => b.isActive).length} active bills
               </Text>
             </View>
             <TouchableOpacity
-              style={styles.processDueBtn}
+              style={[styles.processDueBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
               onPress={() => handleManualProcessNow()}
               disabled={isProcessing}
               activeOpacity={0.7}
             >
               {isProcessing ? (
-                <ActivityIndicator size="small" color="#4F46E5" />
+                <ActivityIndicator size="small" color={colors.brandPrimary} />
               ) : (
-                <Text style={styles.processDueBtnText}>⚡ Check & Process Due</Text>
+                <Text style={[styles.processDueBtnText, { color: colors.brandPrimary }]}>⚡ Check & Process Due</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -286,9 +286,9 @@ export const RecurringExpensesScreen: React.FC = () => {
 
         {/* Quick Add Presets Section */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Quick Preset Bills</Text>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Quick Preset Bills</Text>
           <TouchableOpacity onPress={() => handleOpenAddModal()} activeOpacity={0.7}>
-            <Text style={styles.customAddLink}>+ Custom Bill</Text>
+            <Text style={[styles.customAddLink, { color: colors.brandPrimary }]}>+ Custom Bill</Text>
           </TouchableOpacity>
         </View>
 
@@ -296,14 +296,14 @@ export const RecurringExpensesScreen: React.FC = () => {
           {PRESETS.map((p) => (
             <TouchableOpacity
               key={p.title}
-              style={styles.presetChip}
+              style={[styles.presetChip, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
               onPress={() => handleOpenAddModal(p)}
               activeOpacity={0.75}
             >
               <Text style={styles.presetIcon}>{p.icon}</Text>
               <View>
-                <Text style={styles.presetTitle}>{p.title}</Text>
-                <Text style={styles.presetSub}>
+                <Text style={[styles.presetTitle, { color: colors.inkPrimary }]}>{p.title}</Text>
+                <Text style={[styles.presetSub, { color: colors.inkSecondary }]}>
                   Day {p.day} • {formatCurrency(p.defaultAmount)}
                 </Text>
               </View>
@@ -313,22 +313,22 @@ export const RecurringExpensesScreen: React.FC = () => {
 
         {/* Recurring Bills List */}
         <View style={styles.listSectionHeader}>
-          <Text style={styles.sectionTitle}>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
             Scheduled Circle Bills ({bills.length})
           </Text>
         </View>
 
         {isLoading ? (
-          <ActivityIndicator size="large" color="#4F46E5" style={{ marginVertical: 32 }} />
+          <ActivityIndicator size="large" color={colors.brandPrimary} style={{ marginVertical: 32 }} />
         ) : bills.length === 0 ? (
-          <View style={styles.emptyCard}>
+          <View style={[styles.emptyCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
             <Text style={styles.emptyIcon}>📅</Text>
-            <Text style={styles.emptyTitle}>No Recurring Bills Configured</Text>
-            <Text style={styles.emptySub}>
+            <Text style={[styles.emptyTitle, { color: colors.inkPrimary }]}>No Recurring Bills Configured</Text>
+            <Text style={[styles.emptySub, { color: colors.inkSecondary }]}>
               Set up monthly rent, Wi-Fi, or maid salary once. KhataCircle will auto-log them on the 1st of every month automatically!
             </Text>
             <TouchableOpacity
-              style={styles.emptyAddBtn}
+              style={[styles.emptyAddBtn, { backgroundColor: colors.brandPrimary }]}
               onPress={() => handleOpenAddModal(PRESETS[0])}
               activeOpacity={0.8}
             >
@@ -343,7 +343,11 @@ export const RecurringExpensesScreen: React.FC = () => {
             return (
               <View
                 key={bill.id}
-                style={[styles.billCard, !bill.isActive && styles.billCardInactive]}
+                style={[
+                  styles.billCard,
+                  { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                  !bill.isActive && styles.billCardInactive,
+                ]}
               >
                 <View style={styles.billTopRow}>
                   <View style={styles.billIconWrapper}>

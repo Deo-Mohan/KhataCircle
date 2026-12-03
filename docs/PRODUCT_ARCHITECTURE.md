@@ -3,6 +3,8 @@
 **Author:** Lead Product Designer & Principal Systems Architect  
 **Platform Scope:** Mobile-First Responsive PWA & Native Android/iOS (React Native / Expo / Flutter target)  
 
+![KhataCircle Device Preview](../device-shot.svg)
+
 ---
 
 ## 1. Executive Summary & Product Vision

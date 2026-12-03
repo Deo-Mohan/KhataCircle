@@ -19,6 +19,7 @@ import {
   Alert,
   ActivityIndicator,
   Modal,
+  Platform,
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -27,7 +28,9 @@ import { useApp } from '../context/AppContext';
 import { GroupExpense, ExpenseParticipant, GroupMember, Attachment, ExpenseEdit } from '../types/index';
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
+import { showUndoSnackbar } from '../components/UndoSnackbar';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { EditHistoryTable } from '../components/EditHistoryTable';
 
@@ -37,7 +40,7 @@ export const ExpenseDetailScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { expenseId } = route.params;
-  const { app, profile } = useApp();
+  const { app, profile, colors, isDarkMode, themeMode } = useApp();
 
   const [expense, setExpense] = useState<GroupExpense | null>(null);
   const [participants, setParticipants] = useState<ExpenseParticipant[]>([]);
@@ -243,52 +246,71 @@ export const ExpenseDetailScreen: React.FC = () => {
     return Math.round((userPaid - userShare) * 100) / 100;
   }, [expense, participants, isUserPayer, profile]);
 
-  const handleSoftDeleteExpense = () => {
-    Alert.alert(
-      'Move to Recycle Bin',
-      'This expense will be moved to the Group Recycle Bin. Cycle spending and member settlements will update immediately.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Move to Bin',
-          style: 'destructive',
-          onPress: async () => {
-            if (!app || !profile) return;
-            setIsDeleting(true);
-            try {
-              await app.expenseRepo.softDeleteExpense(expenseId, profile.id, 'Deleted by user');
-              Alert.alert('Moved to Recycle Bin', 'Expense was moved to the Group Recycle Bin.');
-              navigation.goBack();
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : 'Failed to delete';
-              Alert.alert('Error', msg);
-            } finally {
-              setIsDeleting(false);
-            }
-          },
+  const executeSoftDeleteExpense = async () => {
+    if (!app || !profile) return;
+    setIsDeleting(true);
+    try {
+      await app.expenseRepo.softDeleteExpense(expenseId, profile.id, 'Deleted by user');
+      navigation.goBack();
+      showUndoSnackbar({
+        message: 'Expense moved to Circle Bin',
+        onUndo: async () => {
+          await app.expenseRepo.restoreExpense(expenseId);
         },
-      ]
-    );
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Error', msg);
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleSoftDeleteExpense = () => {
+    const confirmMsg =
+      'This expense will be moved to the Circle Bin. Cycle spending and member settlements will update immediately.';
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Move to Bin?\n\n${confirmMsg}`)) {
+        void executeSoftDeleteExpense();
+      }
+      return;
+    }
+
+    Alert.alert('Move to Bin', confirmMsg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Move to Bin',
+        style: 'destructive',
+        onPress: () => void executeSoftDeleteExpense(),
+      },
+    ]);
   };
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={3} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
 
   if (!expense) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.errorText}>Expense not found.</Text>
+      <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+        <Text style={[styles.errorText, { color: colors.inkSecondary }]}>Expense not found.</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+    >
       <OfflineBanner />
 
       {expense.isReversed && (
@@ -298,24 +320,57 @@ export const ExpenseDetailScreen: React.FC = () => {
       )}
 
       {/* 1. TOP HERO: WHO PAID TOTAL WITH AMOUNT */}
-      <View style={[styles.payerHeroCard, isUserPayer ? styles.payerHeroUser : styles.payerHeroOther]}>
+      <View
+        style={[
+          styles.payerHeroCard,
+          { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+          isDarkMode
+            ? {
+                backgroundColor: isUserPayer ? '#0F241D' : colors.surface1,
+                borderColor: isUserPayer ? '#1E4638' : colors.borderSubtle,
+              }
+            : isUserPayer
+            ? styles.payerHeroUser
+            : styles.payerHeroOther,
+        ]}
+      >
         <View style={styles.payerTagRow}>
-          <View style={[styles.payerTagBadge, isUserPayer ? styles.payerTagBadgeUser : styles.payerTagBadgeOther]}>
-            <Text style={[styles.payerTagText, isUserPayer ? styles.payerTagTextUser : styles.payerTagTextOther]}>
+          <View
+            style={[
+              styles.payerTagBadge,
+              isDarkMode
+                ? { backgroundColor: isUserPayer ? colors.assetBg : colors.brandTint }
+                : isUserPayer
+                ? styles.payerTagBadgeUser
+                : styles.payerTagBadgeOther,
+            ]}
+          >
+            <Text
+              style={[
+                styles.payerTagText,
+                isDarkMode
+                  ? { color: isUserPayer ? colors.assetPrimary : colors.brandPrimary }
+                  : isUserPayer
+                  ? styles.payerTagTextUser
+                  : styles.payerTagTextOther,
+              ]}
+            >
               {isUserPayer ? '✨ YOU PAID THIS' : `PAID BY ${payerDisplayName.toUpperCase()}`}
             </Text>
           </View>
-          <Text style={styles.splitTypeTag}>{expense.splitType.toUpperCase()} SPLIT</Text>
+          <Text style={[styles.splitTypeTag, { backgroundColor: colors.surface2, color: colors.inkSecondary }]}>
+            {expense.splitType.toUpperCase()} SPLIT
+          </Text>
         </View>
 
-        <Text style={styles.payerHeadline}>
+        <Text style={[styles.payerHeadline, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
           {payerDisplayName} paid {formatCurrency(expense.totalAmount)}
         </Text>
 
-        <Text style={styles.expenseDescription}>{expense.description}</Text>
+        <Text style={[styles.expenseDescription, { color: colors.inkPrimary }]}>{expense.description}</Text>
 
         <View style={styles.dateAndEditedRow}>
-          <Text style={styles.expenseDateText}>
+          <Text style={[styles.expenseDateText, { color: colors.inkSecondary }]}>
             {formatDateTime(expense.expenseDate)}
           </Text>
           {expense.isEdited && (
@@ -335,7 +390,22 @@ export const ExpenseDetailScreen: React.FC = () => {
       <View
         style={[
           styles.standingCard,
-          userNetImpact > 0
+          isDarkMode
+            ? {
+                backgroundColor:
+                  userNetImpact > 0
+                    ? colors.assetBg
+                    : userNetImpact < 0
+                    ? colors.liabilityBg
+                    : colors.surface1,
+                borderColor:
+                  userNetImpact > 0
+                    ? colors.assetPrimary
+                    : userNetImpact < 0
+                    ? colors.liabilityPrimary
+                    : colors.borderSubtle,
+              }
+            : userNetImpact > 0
             ? styles.standingCardGet
             : userNetImpact < 0
             ? styles.standingCardPay
@@ -346,7 +416,7 @@ export const ExpenseDetailScreen: React.FC = () => {
           {userNetImpact > 0 ? '🟢' : userNetImpact < 0 ? '🔴' : '⚪'}
         </Text>
         <View style={{ flex: 1 }}>
-          <Text style={styles.standingTitle}>
+          <Text style={[styles.standingTitle, { color: colors.inkPrimary }]}>
             {userNetImpact > 0
               ? 'You will get money back'
               : userNetImpact < 0
@@ -357,10 +427,10 @@ export const ExpenseDetailScreen: React.FC = () => {
             style={[
               styles.standingAmount,
               userNetImpact > 0
-                ? styles.standingAmountGet
+                ? { color: colors.assetPrimary }
                 : userNetImpact < 0
-                ? styles.standingAmountPay
-                : styles.standingAmountNeutral,
+                ? { color: colors.liabilityPrimary }
+                : { color: colors.inkSecondary },
             ]}
           >
             {userNetImpact > 0
@@ -369,7 +439,7 @@ export const ExpenseDetailScreen: React.FC = () => {
               ? `- ${formatCurrency(Math.abs(userNetImpact))} (You pay)`
               : '₹ 0 (Even)'}
           </Text>
-          <Text style={styles.standingSubtext}>
+          <Text style={[styles.standingSubtext, { color: colors.inkSecondary }]}>
             {userNetImpact > 0
               ? `Other members will reimburse you for their shares.`
               : userNetImpact < 0
@@ -380,24 +450,24 @@ export const ExpenseDetailScreen: React.FC = () => {
       </View>
 
       {/* 3. DISTRIBUTION DETAIL TABLE */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.tableHeaderRow}>
-          <Text style={styles.sectionTitle}>Distribution Detail</Text>
-          <Text style={styles.participantCountText}>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Distribution Detail</Text>
+          <Text style={[styles.participantCountText, { color: colors.inkSecondary }]}>
             {participants.length} member{participants.length === 1 ? '' : 's'}
           </Text>
         </View>
 
         {/* 3-Column Table Header */}
-        <View style={styles.tableHead}>
+        <View style={[styles.tableHead, { backgroundColor: colors.surface2 }]}>
           <View style={styles.colMemberHead}>
-            <Text style={styles.colHeadText}>MEMBER</Text>
+            <Text style={[styles.colHeadText, { color: colors.inkTertiary }]}>MEMBER</Text>
           </View>
           <View style={styles.colShareHead}>
-            <Text style={styles.colHeadText}>SHARE / SPLIT</Text>
+            <Text style={[styles.colHeadText, { color: colors.inkTertiary }]}>SHARE / SPLIT</Text>
           </View>
           <View style={styles.colPaidHead}>
-            <Text style={styles.colHeadText}>PAID</Text>
+            <Text style={[styles.colHeadText, { color: colors.inkTertiary }]}>PAID</Text>
           </View>
         </View>
 
@@ -414,26 +484,51 @@ export const ExpenseDetailScreen: React.FC = () => {
           return (
             <View
               key={p.id ? `part_${p.id}` : `part_profile_${p.profileId}_${idx}`}
-              style={[styles.tableRow, idx === participants.length - 1 && styles.tableRowLast]}
+              style={[
+                styles.tableRow,
+                { borderBottomColor: colors.borderSubtle },
+                idx === participants.length - 1 && styles.tableRowLast,
+              ]}
             >
               {/* Col 1: Member Name & Avatar */}
               <View style={styles.colMember}>
-                <View style={[styles.avatarCircle, isCurrentLoggedIn && styles.avatarCurrent]}>
-                  <Text style={[styles.avatarText, isCurrentLoggedIn && styles.avatarTextCurrent]}>
+                <View
+                  style={[
+                    styles.avatarCircle,
+                    { backgroundColor: isCurrentLoggedIn ? colors.brandTint : colors.surface2 },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.avatarText,
+                      { color: isCurrentLoggedIn ? colors.brandPrimary : colors.inkPrimary },
+                    ]}
+                  >
                     {name.charAt(0).toUpperCase()}
                   </Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.memberNameText, isCurrentLoggedIn && styles.memberNameTextBold]} numberOfLines={1}>
+                  <Text
+                    style={[
+                      styles.memberNameText,
+                      { color: colors.inkPrimary },
+                      isCurrentLoggedIn && styles.memberNameTextBold,
+                    ]}
+                    numberOfLines={1}
+                  >
                     {name}
                   </Text>
-                  {isThisMemberPayer && <Text style={styles.payerMicroBadge}>Payer</Text>}
+                  {isThisMemberPayer && (
+                    <Text style={[styles.payerMicroBadge, { color: colors.assetPrimary }]}>Payer</Text>
+                  )}
                 </View>
               </View>
 
               {/* Col 2: Share / Split */}
               <View style={styles.colShare}>
-                <Text style={styles.shareText}>{formatCurrency(p.allocatedShare)}</Text>
+                <Text style={[styles.shareText, { color: colors.inkPrimary }]}>
+                  {formatCurrency(p.allocatedShare)}
+                </Text>
               </View>
 
               {/* Col 3: Paid */}
@@ -441,7 +536,9 @@ export const ExpenseDetailScreen: React.FC = () => {
                 <Text
                   style={[
                     styles.paidText,
-                    paidVal > 0 ? styles.paidTextPositive : styles.paidTextZero,
+                    paidVal > 0
+                      ? { color: colors.assetPrimary }
+                      : { color: colors.inkTertiary },
                   ]}
                 >
                   {paidVal > 0 ? formatCurrency(paidVal) : '₹0'}
@@ -453,15 +550,17 @@ export const ExpenseDetailScreen: React.FC = () => {
       </View>
 
       {/* 4. WHO PAYS WHOM (CLEAR SETTLEMENT DETAIL) */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Who Pays Whom</Text>
-          <Text style={styles.sectionHelpTag}>Hisaab Breakdown</Text>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Who Pays Whom</Text>
+          <Text style={[styles.sectionHelpTag, { backgroundColor: colors.brandTint, color: colors.brandPrimary }]}>
+            Hisaab Breakdown
+          </Text>
         </View>
 
         {settlementStatements.length === 0 ? (
-          <View style={styles.emptySettlementBox}>
-            <Text style={styles.emptySettlementText}>
+          <View style={[styles.emptySettlementBox, { backgroundColor: colors.surface2 }]}>
+            <Text style={[styles.emptySettlementText, { color: colors.inkSecondary }]}>
               No member debts generated. (Payer and lone participant are identical)
             </Text>
           </View>
@@ -471,19 +570,20 @@ export const ExpenseDetailScreen: React.FC = () => {
               key={`stmt_${item.debtorName}_${item.creditorName}_${idx}`}
               style={[
                 styles.statementRow,
-                item.isUserCreditor && styles.statementRowCreditor,
-                item.isUserDebtor && styles.statementRowDebtor,
+                { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                item.isUserCreditor && { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary },
+                item.isUserDebtor && { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary },
               ]}
             >
-              <View style={styles.statementIconCircle}>
+              <View style={[styles.statementIconCircle, { backgroundColor: colors.surface1 }]}>
                 <Text style={styles.statementArrowIcon}>
                   {item.isUserCreditor ? '📥' : item.isUserDebtor ? '📤' : '➡️'}
                 </Text>
               </View>
 
               <View style={{ flex: 1 }}>
-                <Text style={styles.statementMainText}>{item.rawText}</Text>
-                <Text style={styles.statementSubText}>
+                <Text style={[styles.statementMainText, { color: colors.inkPrimary }]}>{item.rawText}</Text>
+                <Text style={[styles.statementSubText, { color: colors.inkSecondary }]}>
                   {item.isUserCreditor
                     ? `You will receive ${formatCurrency(item.amount)}`
                     : item.isUserDebtor
@@ -496,20 +596,20 @@ export const ExpenseDetailScreen: React.FC = () => {
                 style={[
                   styles.statementAmountPill,
                   item.isUserCreditor
-                    ? styles.pillCreditor
+                    ? { backgroundColor: colors.assetBg }
                     : item.isUserDebtor
-                    ? styles.pillDebtor
-                    : styles.pillNeutral,
+                    ? { backgroundColor: colors.liabilityBg }
+                    : { backgroundColor: colors.surface1 },
                 ]}
               >
                 <Text
                   style={[
                     styles.statementAmountText,
                     item.isUserCreditor
-                      ? styles.textCreditor
+                      ? { color: colors.assetPrimary }
                       : item.isUserDebtor
-                      ? styles.textDebtor
-                      : styles.textNeutral,
+                      ? { color: colors.liabilityPrimary }
+                      : { color: colors.inkPrimary },
                   ]}
                 >
                   {formatCurrency(item.amount)}
@@ -522,8 +622,8 @@ export const ExpenseDetailScreen: React.FC = () => {
 
       {/* 5. Receipts & Attachments Box (Tap to preview) */}
       {attachments.length > 0 && (
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
             Receipts & Attachments ({attachments.length})
           </Text>
           <View style={styles.attachmentsGrid}>
@@ -601,7 +701,7 @@ export const ExpenseDetailScreen: React.FC = () => {
             {isDeleting ? (
               <ActivityIndicator color="#64748B" />
             ) : (
-              <Text style={styles.binBtnText}>🗑️ Move to Recycle Bin</Text>
+              <Text style={styles.binBtnText}>🗑️ Move to Bin</Text>
             )}
           </TouchableOpacity>
         </View>

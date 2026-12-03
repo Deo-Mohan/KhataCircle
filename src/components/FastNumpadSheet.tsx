@@ -7,6 +7,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useApp } from '../context/AppContext';
 
 interface FastNumpadSheetProps {
   amountString: string;
@@ -23,6 +24,7 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
   saveLabel = 'Save Record',
   isSubmitting = false,
 }) => {
+  const { colors } = useApp();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 8);
 
@@ -74,20 +76,45 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
   const parsedAmount = parseFloat(amountString || '0') || 0;
 
   return (
-    <View style={[styles.container, { paddingBottom: bottomInset + 4 }]}>
+    <View
+      style={[
+        styles.container,
+        {
+          paddingBottom: bottomInset + 4,
+          backgroundColor: colors.surface1,
+          borderTopColor: colors.borderSubtle,
+        },
+      ]}
+    >
       {/* Quick Add Chips (Compact) */}
       <View style={styles.chipRow}>
-        <TouchableOpacity style={styles.chip} onPress={() => handleQuickAdd(100)} activeOpacity={0.6}>
-          <Text style={styles.chipText}>+₹100</Text>
+        <TouchableOpacity
+          style={[styles.chip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+          onPress={() => handleQuickAdd(100)}
+          activeOpacity={0.6}
+        >
+          <Text style={[styles.chipText, { color: colors.inkPrimary }]}>+₹100</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.chip} onPress={() => handleQuickAdd(500)} activeOpacity={0.6}>
-          <Text style={styles.chipText}>+₹500</Text>
+        <TouchableOpacity
+          style={[styles.chip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+          onPress={() => handleQuickAdd(500)}
+          activeOpacity={0.6}
+        >
+          <Text style={[styles.chipText, { color: colors.inkPrimary }]}>+₹500</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.chip} onPress={() => handleQuickAdd(1000)} activeOpacity={0.6}>
-          <Text style={styles.chipText}>+₹1,000</Text>
+        <TouchableOpacity
+          style={[styles.chip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+          onPress={() => handleQuickAdd(1000)}
+          activeOpacity={0.6}
+        >
+          <Text style={[styles.chipText, { color: colors.inkPrimary }]}>+₹1,000</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.chip, styles.chipClear]} onPress={() => onChangeAmount('0')} activeOpacity={0.6}>
-          <Text style={[styles.chipText, styles.chipTextClear]}>Clear</Text>
+        <TouchableOpacity
+          style={[styles.chip, { backgroundColor: colors.liabilityBg, borderColor: colors.borderSubtle }]}
+          onPress={() => onChangeAmount('0')}
+          activeOpacity={0.6}
+        >
+          <Text style={[styles.chipText, { color: colors.liabilityPrimary }]}>Clear</Text>
         </TouchableOpacity>
       </View>
 
@@ -98,11 +125,19 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
             {row.map((btn) => (
               <TouchableOpacity
                 key={btn}
-                style={[styles.button, btn === '⌫' && styles.actionButton]}
+                style={[
+                  styles.button,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                ]}
                 onPress={() => (btn === '⌫' ? handleBackspace() : handleDigit(btn))}
                 activeOpacity={0.5}
               >
-                <Text style={[styles.buttonText, btn === '⌫' && styles.actionButtonText]}>
+                <Text
+                  style={[
+                    styles.buttonText,
+                    { color: btn === '⌫' ? colors.inkSecondary : colors.inkPrimary },
+                  ]}
+                >
                   {btn}
                 </Text>
               </TouchableOpacity>
@@ -113,7 +148,11 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
 
       {/* Primary Save Action Button */}
       <TouchableOpacity
-        style={[styles.saveButton, parsedAmount <= 0 && styles.saveButtonDisabled]}
+        style={[
+          styles.saveButton,
+          { backgroundColor: colors.brandPrimary },
+          parsedAmount <= 0 && styles.saveButtonDisabled,
+        ]}
         disabled={parsedAmount <= 0 || isSubmitting}
         onPress={onSave}
         activeOpacity={0.8}

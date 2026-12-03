@@ -23,6 +23,8 @@ import { useApp } from '../context/AppContext';
 import { GroupCategory } from '../types/index';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { TagInput } from '../components/TagInput';
+import { commitAllTagText } from '../utils/tagParser';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'CreateGroup'>;
 
@@ -37,46 +39,16 @@ const CATEGORIES: Array<{ key: GroupCategory; label: string; icon: string }> = [
 
 export const CreateGroupScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const { app, profile } = useApp();
+  const { app, profile, isDarkMode, colors } = useApp();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [cycleBudgetStr, setCycleBudgetStr] = useState('');
   const [category, setCategory] = useState<GroupCategory>('flatmates');
   const [openJoin, setOpenJoin] = useState(false);
   const [memberNames, setMemberNames] = useState<string[]>([]);
   const [memberInput, setMemberInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-
-  const handleAddMemberName = () => {
-    const trimmed = memberInput.trim();
-    if (!trimmed) return;
-    const splitNames = trimmed
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const toAdd: string[] = [];
-    for (const name of splitNames) {
-      if (
-        !memberNames.some((m) => m.toLowerCase() === name.toLowerCase()) &&
-        !toAdd.some((m) => m.toLowerCase() === name.toLowerCase())
-      ) {
-        toAdd.push(name);
-      }
-    }
-
-    if (toAdd.length === 0) {
-      Alert.alert('Notice', 'All entered member names are already in the list.');
-      return;
-    }
-
-    setMemberNames((prev) => [...prev, ...toAdd]);
-    setMemberInput('');
-  };
-
-  const handleRemoveMemberName = (index: number) => {
-    setMemberNames((prev) => prev.filter((_, i) => i !== index));
-  };
 
   const handleCreateGroup = async () => {
     if (!app || !profile) return;
@@ -84,6 +56,8 @@ export const CreateGroupScreen: React.FC = () => {
       Alert.alert('Required', 'Please enter a name for your Circle.');
       return;
     }
+
+    const { nextTags: finalMembers } = commitAllTagText(memberInput, memberNames);
 
     setIsLoading(true);
     try {
@@ -95,10 +69,11 @@ export const CreateGroupScreen: React.FC = () => {
         creatorEmail: profile.googleEmail || `${profile.id}@offline.khatacircle.local`,
         creatorDisplayName: profile.displayName,
         openJoinEnabled: openJoin,
+        cycleBudget: parseFloat(cycleBudgetStr) || undefined,
       });
 
       // Add custom named members if any
-      for (const mName of memberNames) {
+      for (const mName of finalMembers) {
         const cleanName = mName.trim();
         const safeSlug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '_');
         const internalEmail = `${safeSlug}_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}@circle.local`;
@@ -122,21 +97,34 @@ export const CreateGroupScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
       <OfflineBanner />
 
-      <Text style={styles.header}>Create New Circle</Text>
-      <Text style={styles.subHeader}>
+      <Text style={[styles.header, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+        Create New Circle
+      </Text>
+      <Text style={[styles.subHeader, { color: colors.inkSecondary }]}>
         Create your Circle instantly. You can invite friends and flatmates using a secure Join Code or QR code.
       </Text>
 
       {/* Group Title */}
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Circle Name *</Text>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Circle Name *</Text>
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: colors.borderSubtle,
+              color: colors.inkPrimary,
+            },
+          ]}
           placeholder="e.g. Flat 402 - Windmere, Goa Roadtrip"
-          placeholderTextColor={theme.colors.light.inkTertiary}
+          placeholderTextColor={colors.inkTertiary}
           value={title}
           onChangeText={setTitle}
         />
@@ -187,42 +175,32 @@ export const CreateGroupScreen: React.FC = () => {
       <View style={styles.inputGroup}>
         <Text style={styles.label}>Circle Members (Write Names on Your Own)</Text>
         <Text style={styles.inputHelp}>
-          Add comma separated member names to record shared expenses. You can also share Join Code or QR with them later!
+          Type a name and press Enter or comma (,) to pop in a member pill. Press × or Backspace on an empty field to remove.
         </Text>
-        <View style={styles.addMemberRow}>
-          <TextInput
-            style={[styles.input, { flex: 1, marginBottom: 0 }]}
-            placeholder="e.g. Rahul, Priya, Amit (comma separated)"
-            placeholderTextColor={theme.colors.light.inkTertiary}
-            value={memberInput}
-            onChangeText={setMemberInput}
-            onSubmitEditing={handleAddMemberName}
-            returnKeyType="done"
-          />
-          <TouchableOpacity
-            style={styles.addMemberBtn}
-            onPress={handleAddMemberName}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.addMemberBtnText}>+ Add</Text>
-          </TouchableOpacity>
-        </View>
+        <TagInput
+          tags={memberNames}
+          onChangeTags={setMemberNames}
+          inputValue={memberInput}
+          onChangeInput={setMemberInput}
+          placeholder="e.g. Rahul, Priya, Amit..."
+          isDarkMode={isDarkMode}
+        />
+      </View>
 
-        {memberNames.length > 0 && (
-          <View style={styles.memberChipsRow}>
-            {memberNames.map((name, idx) => (
-              <View key={`${name}_${idx}`} style={styles.memberChip}>
-                <Text style={styles.memberChipText}>👤 {name}</Text>
-                <TouchableOpacity
-                  onPress={() => handleRemoveMemberName(idx)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Text style={styles.memberChipRemove}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
-        )}
+      {/* Optional Cycle Budget Target */}
+      <View style={styles.inputGroup}>
+        <Text style={[styles.label, { color: colors.inkPrimary }]}>Cycle Budget Target (Optional)</Text>
+        <TextInput
+          style={[
+            styles.input,
+            { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, color: colors.inkPrimary },
+          ]}
+          placeholder="e.g. 25000 (shows progress bar on dashboard)"
+          placeholderTextColor={colors.inkTertiary}
+          keyboardType="numeric"
+          value={cycleBudgetStr}
+          onChangeText={(val) => setCycleBudgetStr(val.replace(/[^0-9.]/g, ''))}
+        />
       </View>
 
       {/* Open Join Option */}

@@ -19,11 +19,14 @@ import {
 } from 'react-native';
 import { CalendarPicker } from './CalendarPicker';
 import { PersonalTransaction } from '../types/index';
+import { useApp } from '../context/AppContext';
 
 export type FilterMode = 'all' | 'prev_calculated' | 'month' | 'date_range';
+export type TransactionSortBy = 'newest' | 'oldest' | 'highest' | 'lowest';
 
 export interface FilterState {
   mode: FilterMode;
+  sortBy?: TransactionSortBy;
   selectedMonth?: string; // YYYY-MM
   startDate?: string; // YYYY-MM-DD
   endDate?: string; // YYYY-MM-DD
@@ -44,7 +47,9 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
   onApply,
   onClose,
 }) => {
+  const { colors, isDarkMode } = useApp();
   const [selectedMode, setSelectedMode] = useState<FilterMode>(currentFilter.mode);
+  const [selectedSort, setSelectedSort] = useState<TransactionSortBy>(currentFilter.sortBy || 'newest');
   const [selectedMonth, setSelectedMonth] = useState<string>(
     currentFilter.selectedMonth || new Date().toISOString().slice(0, 7)
   );
@@ -106,6 +111,7 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
   const handleApply = () => {
     onApply({
       mode: selectedMode,
+      sortBy: selectedSort,
       selectedMonth: selectedMode === 'month' ? selectedMonth : undefined,
       startDate: selectedMode === 'date_range' ? startDate : undefined,
       endDate: selectedMode === 'date_range' ? endDate : undefined,
@@ -115,50 +121,60 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
 
   const handleReset = () => {
     setSelectedMode('all');
-    onApply({ mode: 'all' });
+    setSelectedSort('newest');
+    onApply({ mode: 'all', sortBy: 'newest' });
     onClose();
   };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
             <View style={styles.headerTextCol}>
-              <Text style={styles.title}>Filter Transactions</Text>
-              <Text style={styles.subtitle} numberOfLines={1}>
+              <Text style={[styles.title, { color: colors.inkPrimary }]}>Filter Transactions</Text>
+              <Text style={[styles.subtitle, { color: colors.inkSecondary }]} numberOfLines={1}>
                 Filter ledger entries by milestone, month or date
               </Text>
             </View>
             <TouchableOpacity
               onPress={onClose}
-              style={styles.closeBtn}
+              style={[styles.closeBtn, { backgroundColor: colors.surface2 }]}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.closeBtnText}>✕</Text>
+              <Text style={[styles.closeBtnText, { color: colors.inkSecondary }]}>✕</Text>
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
             {/* Filter Modes */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>FILTER BY</Text>
+              <Text style={[styles.sectionLabel, { color: colors.inkTertiary }]}>FILTER BY</Text>
 
               {/* 1. All Transactions */}
               <TouchableOpacity
-                style={[styles.modeCard, selectedMode === 'all' && styles.modeCardActive]}
+                style={[
+                  styles.modeCard,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                  selectedMode === 'all' && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+                ]}
                 onPress={() => setSelectedMode('all')}
                 activeOpacity={0.7}
               >
-                <View style={styles.radioOuter}>
-                  {selectedMode === 'all' && <View style={styles.radioInner} />}
+                <View style={[styles.radioOuter, { borderColor: selectedMode === 'all' ? colors.brandPrimary : colors.inkTertiary }]}>
+                  {selectedMode === 'all' && <View style={[styles.radioInner, { backgroundColor: colors.brandPrimary }]} />}
                 </View>
                 <View style={styles.modeInfo}>
-                  <Text style={[styles.modeTitle, selectedMode === 'all' && styles.modeTitleActive]}>
+                  <Text
+                    style={[
+                      styles.modeTitle,
+                      { color: selectedMode === 'all' ? colors.brandPrimary : colors.inkPrimary },
+                    ]}
+                  >
                     All Transactions
                   </Text>
-                  <Text style={styles.modeDesc}>Show all recorded entries in full history</Text>
+                  <Text style={[styles.modeDesc, { color: colors.inkSecondary }]}>Show all recorded entries in full history</Text>
                 </View>
               </TouchableOpacity>
 
@@ -166,7 +182,8 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
               <TouchableOpacity
                 style={[
                   styles.modeCard,
-                  selectedMode === 'prev_calculated' && styles.modeCardActive,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                  selectedMode === 'prev_calculated' && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
                   !latestCalculatedTx && styles.modeCardDisabled,
                 ]}
                 onPress={() => {
@@ -176,30 +193,30 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
                 }}
                 activeOpacity={0.7}
               >
-                <View style={styles.radioOuter}>
-                  {selectedMode === 'prev_calculated' && <View style={styles.radioInner} />}
+                <View style={[styles.radioOuter, { borderColor: selectedMode === 'prev_calculated' ? colors.brandPrimary : colors.inkTertiary }]}>
+                  {selectedMode === 'prev_calculated' && <View style={[styles.radioInner, { backgroundColor: colors.brandPrimary }]} />}
                 </View>
                 <View style={styles.modeInfo}>
                   <View style={styles.badgeRow}>
                     <Text
                       style={[
                         styles.modeTitle,
-                        selectedMode === 'prev_calculated' && styles.modeTitleActive,
+                        { color: selectedMode === 'prev_calculated' ? colors.brandPrimary : colors.inkPrimary },
                       ]}
                     >
                       ⚡ After Prev Calculated
                     </Text>
                     {latestCalculatedTx ? (
-                      <View style={styles.activeCheckpointBadge}>
-                        <Text style={styles.activeCheckpointBadgeText}>Active Tag</Text>
+                      <View style={[styles.activeCheckpointBadge, isDarkMode && { backgroundColor: '#3B2E12', borderColor: '#785A1A' }]}>
+                        <Text style={[styles.activeCheckpointBadgeText, isDarkMode && { color: '#FDE68A' }]}>Active Tag</Text>
                       </View>
                     ) : (
-                      <View style={styles.noCheckpointBadge}>
-                        <Text style={styles.noCheckpointBadgeText}>None Tagged</Text>
+                      <View style={[styles.noCheckpointBadge, { backgroundColor: colors.surface1 }]}>
+                        <Text style={[styles.noCheckpointBadgeText, { color: colors.inkTertiary }]}>None Tagged</Text>
                       </View>
                     )}
                   </View>
-                  <Text style={styles.modeDesc}>
+                  <Text style={[styles.modeDesc, { color: colors.inkSecondary }]}>
                     {latestCalculatedTx
                       ? `Shows only transactions logged after tagged calculation (${new Date(
                           latestCalculatedTx.transactionDate
@@ -215,34 +232,48 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
 
               {/* 3. By Month */}
               <TouchableOpacity
-                style={[styles.modeCard, selectedMode === 'month' && styles.modeCardActive]}
+                style={[
+                  styles.modeCard,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                  selectedMode === 'month' && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+                ]}
                 onPress={() => setSelectedMode('month')}
                 activeOpacity={0.7}
               >
-                <View style={styles.radioOuter}>
-                  {selectedMode === 'month' && <View style={styles.radioInner} />}
+                <View style={[styles.radioOuter, { borderColor: selectedMode === 'month' ? colors.brandPrimary : colors.inkTertiary }]}>
+                  {selectedMode === 'month' && <View style={[styles.radioInner, { backgroundColor: colors.brandPrimary }]} />}
                 </View>
                 <View style={styles.modeInfo}>
-                  <Text style={[styles.modeTitle, selectedMode === 'month' && styles.modeTitleActive]}>
+                  <Text
+                    style={[
+                      styles.modeTitle,
+                      { color: selectedMode === 'month' ? colors.brandPrimary : colors.inkPrimary },
+                    ]}
+                  >
                     Select Month
                   </Text>
-                  <Text style={styles.modeDesc}>View ledger activity restricted to one specific calendar month</Text>
+                  <Text style={[styles.modeDesc, { color: colors.inkSecondary }]}>View ledger activity restricted to one specific calendar month</Text>
                 </View>
               </TouchableOpacity>
 
               {selectedMode === 'month' && (
-                <View style={styles.subConfigContainer}>
-                  <Text style={styles.subConfigLabel}>Choose Month:</Text>
+                <View style={[styles.subConfigContainer, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+                  <Text style={[styles.subConfigLabel, { color: colors.inkSecondary }]}>Choose Month:</Text>
                   <View style={styles.monthChipsGrid}>
                     {availableMonths.map((m) => (
                       <TouchableOpacity
                         key={m}
-                        style={[styles.monthChip, selectedMonth === m && styles.monthChipActive]}
+                        style={[
+                          styles.monthChip,
+                          { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                          selectedMonth === m && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                        ]}
                         onPress={() => setSelectedMonth(m)}
                       >
                         <Text
                           style={[
                             styles.monthChipText,
+                            { color: colors.inkPrimary },
                             selectedMonth === m && styles.monthChipTextActive,
                           ]}
                         >
@@ -256,61 +287,109 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
 
               {/* 4. Date Range */}
               <TouchableOpacity
-                style={[styles.modeCard, selectedMode === 'date_range' && styles.modeCardActive]}
+                style={[
+                  styles.modeCard,
+                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                  selectedMode === 'date_range' && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+                ]}
                 onPress={() => setSelectedMode('date_range')}
                 activeOpacity={0.7}
               >
-                <View style={styles.radioOuter}>
-                  {selectedMode === 'date_range' && <View style={styles.radioInner} />}
+                <View style={[styles.radioOuter, { borderColor: selectedMode === 'date_range' ? colors.brandPrimary : colors.inkTertiary }]}>
+                  {selectedMode === 'date_range' && <View style={[styles.radioInner, { backgroundColor: colors.brandPrimary }]} />}
                 </View>
                 <View style={styles.modeInfo}>
                   <Text
                     style={[
                       styles.modeTitle,
-                      selectedMode === 'date_range' && styles.modeTitleActive,
+                      { color: selectedMode === 'date_range' ? colors.brandPrimary : colors.inkPrimary },
                     ]}
                   >
                     Custom Date Range
                   </Text>
-                  <Text style={styles.modeDesc}>Pick exact Start Date and End Date range</Text>
+                  <Text style={[styles.modeDesc, { color: colors.inkSecondary }]}>Pick exact Start Date and End Date range</Text>
                 </View>
               </TouchableOpacity>
 
               {selectedMode === 'date_range' && (
-                <View style={styles.subConfigContainer}>
+                <View style={[styles.subConfigContainer, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
                   <View style={styles.rangePickersRow}>
                     <View style={styles.rangeCol}>
-                      <Text style={styles.subConfigLabel}>From Date</Text>
+                      <Text style={[styles.subConfigLabel, { color: colors.inkSecondary }]}>From Date</Text>
                       <TouchableOpacity
-                        style={styles.datePickerBtn}
+                        style={[styles.datePickerBtn, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
                         onPress={() => setShowStartCalendar(true)}
                       >
-                        <Text style={styles.datePickerBtnText}>📅 {startDate}</Text>
+                        <Text style={[styles.datePickerBtnText, { color: colors.inkPrimary }]}>📅 {startDate}</Text>
                       </TouchableOpacity>
                     </View>
 
                     <View style={styles.rangeCol}>
-                      <Text style={styles.subConfigLabel}>To Date</Text>
+                      <Text style={[styles.subConfigLabel, { color: colors.inkSecondary }]}>To Date</Text>
                       <TouchableOpacity
-                        style={styles.datePickerBtn}
+                        style={[styles.datePickerBtn, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
                         onPress={() => setShowEndCalendar(true)}
                       >
-                        <Text style={styles.datePickerBtnText}>📅 {endDate}</Text>
+                        <Text style={[styles.datePickerBtnText, { color: colors.inkPrimary }]}>📅 {endDate}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
                 </View>
               )}
             </View>
+
+            {/* Sort Order */}
+            <View style={[styles.section, { marginTop: 14 }]}>
+              <Text style={[styles.sectionLabel, { color: colors.inkTertiary }]}>SORT BY</Text>
+              <View style={styles.sortGrid}>
+                {([
+                  { key: 'newest', label: '🕒 Newest First' },
+                  { key: 'oldest', label: '📅 Oldest First' },
+                  { key: 'highest', label: '📈 Highest ₹' },
+                  { key: 'lowest', label: '📉 Lowest ₹' },
+                ] as Array<{ key: TransactionSortBy; label: string }>).map((opt) => {
+                  const active = selectedSort === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      style={[
+                        styles.sortChip,
+                        {
+                          backgroundColor: active ? colors.brandTint : colors.surface2,
+                          borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                        },
+                      ]}
+                      onPress={() => setSelectedSort(opt.key)}
+                      activeOpacity={0.75}
+                    >
+                      <Text
+                        style={[
+                          styles.sortChipText,
+                          { color: active ? colors.brandPrimary : colors.inkSecondary },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
           </ScrollView>
 
           {/* Action Buttons */}
-          <View style={styles.footerRow}>
-            <TouchableOpacity style={styles.resetBtn} onPress={handleReset}>
-              <Text style={styles.resetBtnText}>Clear / Reset</Text>
+          <View style={[styles.footerRow, { borderTopColor: colors.borderSubtle }]}>
+            <TouchableOpacity
+              style={[styles.resetBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}
+              onPress={handleReset}
+            >
+              <Text style={[styles.resetBtnText, { color: colors.inkSecondary }]}>Clear / Reset</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.applyBtn} onPress={handleApply}>
+            <TouchableOpacity
+              style={[styles.applyBtn, { backgroundColor: colors.brandPrimary }]}
+              onPress={handleApply}
+            >
               <Text style={styles.applyBtnText}>Apply Filter</Text>
             </TouchableOpacity>
           </View>
@@ -617,5 +696,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  sortGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  sortChip: {
+    width: '48%',
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sortChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

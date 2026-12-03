@@ -25,13 +25,26 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { Customer, PersonalTransaction } from '../types/index';
-import { CustomerAnalyticsSummary, AnalyticsDateFilter } from '../services/CustomerAnalyticsEngine';
+import { CustomerAnalyticsSummary } from '../services/CustomerAnalyticsEngine';
 import { ReportService } from '../services/ReportService';
 import { ExportService } from '../services/ExportService';
 import { formatCurrency } from '../utils/money';
-import { theme } from '../utils/theme';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
+import { WhatsAppLogoIcon, TelegramLogoIcon, ShareNetworkIcon } from '../components/svg/LedgerIcons';
 import { AnalyticsBarChart, BarChartDataPoint, BarChartSeries } from '../components/AnalyticsBarChart';
+import { EmptyGraphIllustration } from '../components/EmptyGraphIllustration';
+import { AnimatedNumber } from '../components/AnimatedNumber';
+import { TransactionFilterModal, FilterState } from '../components/TransactionFilterModal';
+import { ShareStatementModal } from '../components/ShareStatementModal';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { theme } from '../utils/theme';
+import {
+  StatementFilterState,
+  filterCustomerTransactions,
+  computeAnalyticsFromTransactions,
+  formatStatementPeriodLabel,
+} from '../utils/transactionFilter';
 
 type RouteProps = RouteProp<RootStackParamList, 'CustomerAnalytics'>;
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
@@ -40,17 +53,59 @@ export const CustomerAnalyticsScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { customerId } = route.params;
-  const { app } = useApp();
+  const { app, profile, colors, isDarkMode, themeMode } = useApp();
 
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [analytics, setAnalytics] = useState<CustomerAnalyticsSummary | null>(null);
   const [transactions, setTransactions] = useState<PersonalTransaction[]>([]);
-  const [filter, setFilter] = useState<AnalyticsDateFilter>('all');
+  const [statementFilter, setStatementFilter] = useState<StatementFilterState>({ mode: 'all' });
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [isExportingExcel, setIsExportingExcel] = useState<boolean>(false);
   const [isExportingTally, setIsExportingTally] = useState<boolean>(false);
   const [chartMode, setChartMode] = useState<'grouped' | 'stacked'>('grouped');
+
+  const loadData = useCallback(async () => {
+    if (!app) return;
+    try {
+      const [cust, txs] = await Promise.all([
+        app.customerRepo.getCustomerById(customerId),
+        app.transactionRepo.getTransactionsByCustomer(customerId),
+      ]);
+      setCustomer(cust);
+      setTransactions(txs);
+    } catch (err) {
+      console.warn('Failed to load customer analytics:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [app, customerId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  // Sort & filter transactions consistently for both visuals and exports
+  const sortedTransactions = useMemo(
+    () => filterCustomerTransactions(transactions, statementFilter),
+    [transactions, statementFilter]
+  );
+
+  const analytics: CustomerAnalyticsSummary = useMemo(
+    () => computeAnalyticsFromTransactions(sortedTransactions),
+    [sortedTransactions]
+  );
+
+  const latestCalculatedTx = useMemo(
+    () => transactions.find((t) => t.isCalculated) || null,
+    [transactions]
+  );
+
+  const periodLabel = useMemo(
+    () => formatStatementPeriodLabel(statementFilter, latestCalculatedTx),
+    [statementFilter, latestCalculatedTx]
+  );
 
   const barChartData: BarChartDataPoint[] = useMemo(() => {
     if (!analytics?.monthlyTrend || analytics.monthlyTrend.length === 0) return [];
@@ -68,66 +123,26 @@ export const CustomerAnalyticsScreen: React.FC = () => {
     { key: 'got', label: 'You Received', color: '#10B981' },
   ];
 
-  const loadData = useCallback(async () => {
-    if (!app) return;
-    try {
-      const [cust, stats, txs] = await Promise.all([
-        app.customerRepo.getCustomerById(customerId),
-        app.customerAnalyticsEngine.getCustomerAnalytics(customerId, filter),
-        app.transactionRepo.getTransactionsByCustomer(customerId),
-      ]);
-      setCustomer(cust);
-      setAnalytics(stats);
-      setTransactions(txs);
-    } catch (err) {
-      console.warn('Failed to load customer analytics:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [app, customerId, filter]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  // Sort transactions: latest date on top, if same date latest time first
-  const sortedTransactions = useMemo(() => {
-    return [...transactions].sort((a, b) => {
-      const dateDiff = new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime();
-      if (dateDiff !== 0) return dateDiff;
-      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-    });
-  }, [transactions]);
-
   const handleGeneratePdf = async () => {
-    if (!customer || !analytics) return;
-    if (analytics.transactionCount === 0) {
-      Alert.alert('No Data', 'Add transactions for this customer before generating a PDF report.');
+    if (!customer) return;
+    if (sortedTransactions.length === 0) {
+      Alert.alert('No Data', 'No transactions found for the selected period.');
       return;
     }
 
     setIsGeneratingPdf(true);
     try {
-      const periodLabel =
-        filter === 'this_month'
-          ? 'This Month'
-          : filter === '3_months'
-          ? 'Last 3 Months'
-          : filter === '6_months'
-          ? 'Last 6 Months'
-          : filter === 'this_year'
-          ? 'This Year'
-          : 'All Time';
-
       const uri = await ReportService.generateCustomerPdfReport({
         customerName: customer.name,
         phoneNumber: customer.phoneNumber,
+        shopName: customer.defaultShopName,
+        ownerName: profile?.displayName,
         periodLabel,
         analytics,
         transactions: sortedTransactions,
       });
 
-      await ReportService.sharePdf(uri);
+      await ReportService.sharePdf(uri, `Share ${customer.name} Statement PDF`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to generate PDF';
       Alert.alert('PDF Error', msg);
@@ -138,7 +153,7 @@ export const CustomerAnalyticsScreen: React.FC = () => {
 
   const handleExportExcel = async () => {
     if (!customer || sortedTransactions.length === 0) {
-      Alert.alert('No Data', 'No transactions found to export.');
+      Alert.alert('No Data', 'No transactions found for the selected period.');
       return;
     }
     setIsExportingExcel(true);
@@ -165,12 +180,16 @@ export const CustomerAnalyticsScreen: React.FC = () => {
 
   const handleExportTally = async () => {
     if (!customer || sortedTransactions.length === 0) {
-      Alert.alert('No Data', 'No transactions found to export.');
+      Alert.alert('No Data', 'No transactions found for the selected period.');
       return;
     }
     setIsExportingTally(true);
     try {
-      const xml = ExportService.exportCustomerToTallyXml(customer, sortedTransactions);
+      const xml = ExportService.exportCustomerToTallyXml(
+        customer,
+        sortedTransactions,
+        profile?.displayName || 'KhataCircle'
+      );
       const cleanName = customer.name.replace(/[^a-zA-Z0-9]/g, '_');
       const filename = `Tally_${cleanName}_${new Date().toISOString().slice(0, 10)}.xml`;
       await ExportService.downloadOrShareFile({
@@ -213,8 +232,8 @@ export const CustomerAnalyticsScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
+        <LoadingSkeleton count={4} isDarkMode={isDarkMode} themeMode={themeMode} />
       </View>
     );
   }
@@ -241,74 +260,118 @@ export const CustomerAnalyticsScreen: React.FC = () => {
   const gotStrokeLength = (gotPercent / 100) * CIRCUMFERENCE;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+    >
       {/* Header Profile Title */}
       <View style={styles.headerRow}>
         <View>
-          <Text style={styles.custName}>{customer?.name || 'Customer'}</Text>
-          <Text style={styles.headerSubtitle}>Ledger Analytics & Financial Visualizer</Text>
+          <Text style={[styles.custName, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+            {customer?.name || 'Customer'}
+          </Text>
+          <HandDrawnUnderline width={120} height={7} style={{ marginTop: 2, marginBottom: 4 }} />
+          <Text style={[styles.headerSubtitle, { color: colors.inkSecondary }]}>
+            Ledger Analytics & Financial Visualizer
+          </Text>
         </View>
         <TouchableOpacity
-          style={styles.binBtn}
+          style={[styles.binBtn, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
           onPress={() => navigation.navigate('CustomerRecycleBin', { customerId })}
         >
-          <Text style={styles.binBtnText}>🗑️ Recycle Bin</Text>
+          <Text style={[styles.binBtnText, { color: colors.inkPrimary }]}>🗑️ Bin</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Date Filter Pills */}
+      {/* Date & Checkpoint Filter Pills */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
         {[
           { key: 'all', label: 'All Time' },
+          { key: 'prev_calculated', label: '⚡ After Prev Tag', disabled: !latestCalculatedTx },
+          { key: 'month', label: statementFilter.mode === 'month' ? `🗓️ ${periodLabel}` : '🗓️ Month' },
+          { key: 'date_range', label: statementFilter.mode === 'date_range' ? `📆 ${periodLabel}` : '📆 Custom Date' },
           { key: 'this_month', label: 'This Month' },
           { key: '3_months', label: '3 Months' },
           { key: '6_months', label: '6 Months' },
           { key: 'this_year', label: 'This Year' },
-        ].map((f) => (
-          <TouchableOpacity
-            key={f.key}
-            style={[styles.filterPill, filter === f.key && styles.filterPillActive]}
-            onPress={() => setFilter(f.key as AnalyticsDateFilter)}
-          >
-            <Text
-              style={[styles.filterPillText, filter === f.key && styles.filterPillTextActive]}
+        ].map((f) => {
+          const isActive = statementFilter.mode === f.key;
+          return (
+            <TouchableOpacity
+              key={f.key}
+              style={[
+                styles.filterPill,
+                { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                isActive && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+                f.disabled && { opacity: 0.45 },
+              ]}
+              disabled={Boolean(f.disabled)}
+              onPress={() => {
+                if (f.key === 'month' || f.key === 'date_range') {
+                  setShowFilterModal(true);
+                } else {
+                  setStatementFilter({ mode: f.key as StatementFilterState['mode'] });
+                }
+              }}
             >
-              {f.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text
+                style={[
+                  styles.filterPillText,
+                  { color: colors.inkSecondary },
+                  isActive && styles.filterPillTextActive,
+                ]}
+              >
+                {f.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       {/* Hero Net Balance Card */}
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <DecorativeCorner variant="brand" size={100} opacity={0.25} position="top-right" />
-        <Text style={styles.heroSub}>NET FINANCIAL STANDING</Text>
-        <Text
+        <Text style={[styles.heroSub, { color: colors.inkTertiary }]}>NET FINANCIAL STANDING</Text>
+        <AnimatedNumber
+          value={Math.abs(netBalance)}
+          formatter={formatCurrency}
+          triggerKey={statementFilter.mode}
           style={[
             styles.heroAmount,
-            { color: netBalance >= 0 ? '#10B981' : '#EF4444' },
+            { color: netBalance >= 0 ? colors.assetPrimary : colors.liabilityPrimary },
+          ]}
+        />
+        <View
+          style={[
+            styles.heroStatusBadge,
+            {
+              backgroundColor: netBalance >= 0 ? colors.assetBg : colors.liabilityBg,
+              borderColor: colors.borderSubtle,
+            },
           ]}
         >
-          {formatCurrency(Math.abs(netBalance))}
-        </Text>
-        <View style={styles.heroStatusBadge}>
-          <Text style={[styles.heroStatusNote, { color: netBalance >= 0 ? '#065F46' : '#991B1B' }]}>
+          <Text style={[styles.heroStatusNote, { color: netBalance >= 0 ? colors.assetPrimary : colors.liabilityPrimary }]}>
             {netStandingText}
           </Text>
         </View>
       </View>
 
       {/* 1. VISUAL DONUT / PIE CHART: Cashflow Distribution */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionHeader}>Cashflow Breakdown</Text>
-          <View style={styles.chartTag}>
-            <Text style={styles.chartTagText}>Gave vs Received</Text>
+          <Text style={[styles.sectionHeader, { color: colors.inkPrimary }]}>Cashflow Breakdown</Text>
+          <View style={[styles.chartTag, { backgroundColor: colors.brandTint }]}>
+            <Text style={[styles.chartTagText, { color: colors.brandPrimary }]}>Gave vs Received</Text>
           </View>
         </View>
 
         {totalTurnover === 0 ? (
-          <Text style={styles.emptyNote}>No cashflow activity in this period.</Text>
+          <View style={styles.emptyGraphWrap}>
+            <EmptyGraphIllustration size={84} />
+            <Text style={[styles.emptyNote, { color: colors.inkSecondary }]}>
+              No cashflow activity in this period.
+            </Text>
+          </View>
         ) : (
           <View style={styles.chartWrapper}>
             <View style={styles.donutSvgContainer}>
@@ -318,7 +381,7 @@ export const CustomerAnalyticsScreen: React.FC = () => {
                     cx="80"
                     cy="80"
                     r={RADIUS}
-                    stroke="#F1F5F9"
+                    stroke={colors.surface2}
                     strokeWidth={22}
                     fill="none"
                   />
@@ -375,39 +438,39 @@ export const CustomerAnalyticsScreen: React.FC = () => {
             {/* Donut Legend */}
             <View style={styles.donutLegendContainer}>
               {/* You Gave Row */}
-              <View style={styles.legendRow}>
+              <View style={[styles.legendRow, { backgroundColor: colors.surface2 }]}>
                 <View style={styles.legendTop}>
                   <View style={styles.legendNameCol}>
                     <View style={[styles.legendDot, { backgroundColor: '#EF4444' }]} />
-                    <Text style={styles.legendName}>You Gave (Outflow)</Text>
+                    <Text style={[styles.legendName, { color: colors.inkPrimary }]}>You Gave (Outflow)</Text>
                   </View>
                   <View style={styles.legendAmountCol}>
                     <Text style={[styles.legendAmount, { color: '#EF4444' }]}>{formatCurrency(totalGave)}</Text>
-                    <Text style={styles.legendPct}>{gavePercent}%</Text>
+                    <Text style={[styles.legendPct, { color: colors.inkTertiary }]}>{gavePercent}%</Text>
                   </View>
                 </View>
-                <View style={styles.miniBarTrack}>
+                <View style={[styles.miniBarTrack, { backgroundColor: colors.borderSubtle }]}>
                   <View style={[styles.miniBarFill, { width: `${gavePercent}%`, backgroundColor: '#EF4444' }]} />
                 </View>
-                <Text style={styles.legendSub}>{analytics?.gaveCount || 0} entries</Text>
+                <Text style={[styles.legendSub, { color: colors.inkSecondary }]}>{analytics?.gaveCount || 0} entries</Text>
               </View>
 
               {/* You Received Row */}
-              <View style={styles.legendRow}>
+              <View style={[styles.legendRow, { backgroundColor: colors.surface2 }]}>
                 <View style={styles.legendTop}>
                   <View style={styles.legendNameCol}>
                     <View style={[styles.legendDot, { backgroundColor: '#10B981' }]} />
-                    <Text style={styles.legendName}>You Received (Inflow)</Text>
+                    <Text style={[styles.legendName, { color: colors.inkPrimary }]}>You Received (Inflow)</Text>
                   </View>
                   <View style={styles.legendAmountCol}>
                     <Text style={[styles.legendAmount, { color: '#10B981' }]}>{formatCurrency(totalGot)}</Text>
-                    <Text style={styles.legendPct}>{gotPercent}%</Text>
+                    <Text style={[styles.legendPct, { color: colors.inkTertiary }]}>{gotPercent}%</Text>
                   </View>
                 </View>
-                <View style={styles.miniBarTrack}>
+                <View style={[styles.miniBarTrack, { backgroundColor: colors.borderSubtle }]}>
                   <View style={[styles.miniBarFill, { width: `${gotPercent}%`, backgroundColor: '#10B981' }]} />
                 </View>
-                <Text style={styles.legendSub}>{analytics?.gotCount || 0} entries</Text>
+                <Text style={[styles.legendSub, { color: colors.inkSecondary }]}>{analytics?.gotCount || 0} entries</Text>
               </View>
             </View>
           </View>
@@ -416,59 +479,71 @@ export const CustomerAnalyticsScreen: React.FC = () => {
 
       {/* 2. FINANCIAL HEALTH & VELOCITY METRICS */}
       <View style={styles.statsGrid}>
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Total Volume</Text>
-          <Text style={styles.statValue}>{formatCurrency(totalTurnover)}</Text>
-          <Text style={styles.statCount}>{analytics?.transactionCount || 0} transactions</Text>
+        <View style={[styles.statBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Total Volume</Text>
+          <Text style={[styles.statValue, { color: colors.inkPrimary }]}>{formatCurrency(totalTurnover)}</Text>
+          <Text style={[styles.statCount, { color: colors.inkSecondary }]}>{analytics?.transactionCount || 0} transactions</Text>
         </View>
 
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Recovery Rate</Text>
+        <View style={[styles.statBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Recovery Rate</Text>
           <Text style={[styles.statValue, { color: collectionRate >= 70 ? '#10B981' : collectionRate >= 40 ? '#F59E0B' : '#EF4444' }]}>
             {collectionRate}%
           </Text>
-          <View style={styles.rateBarTrack}>
+          <View style={[styles.rateBarTrack, { backgroundColor: colors.surface2 }]}>
             <View style={[styles.rateBarFill, { width: `${collectionRate}%`, backgroundColor: collectionRate >= 70 ? '#10B981' : '#F59E0B' }]} />
           </View>
         </View>
 
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Avg Entry</Text>
-          <Text style={styles.statValue}>{formatCurrency(analytics?.averageTransaction || 0)}</Text>
-          <Text style={styles.statCount}>Ticket size</Text>
+        <View style={[styles.statBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Avg Entry</Text>
+          <Text style={[styles.statValue, { color: colors.inkPrimary }]}>{formatCurrency(analytics?.averageTransaction || 0)}</Text>
+          <Text style={[styles.statCount, { color: colors.inkSecondary }]}>Ticket size</Text>
         </View>
 
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Largest Entry</Text>
-          <Text style={styles.statValue}>
+        <View style={[styles.statBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.statLabel, { color: colors.inkTertiary }]}>Largest Entry</Text>
+          <Text style={[styles.statValue, { color: colors.inkPrimary }]}>
             {analytics?.largestTransaction
               ? formatCurrency(analytics.largestTransaction.amount)
               : '—'}
           </Text>
-          <Text style={styles.statCount}>
+          <Text style={[styles.statCount, { color: colors.inkSecondary }]}>
             {analytics?.largestTransaction?.type === 'gave' ? 'You Gave' : analytics?.largestTransaction ? 'You Received' : ''}
           </Text>
         </View>
       </View>
 
       {/* 3. MONTHLY ACTIVITY TRENDS BAR CHART */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionHeader}>Monthly Comparison Trends</Text>
-          <View style={styles.chartModeRow}>
+          <Text style={[styles.sectionHeader, { color: colors.inkPrimary }]}>Monthly Comparison Trends</Text>
+          <View style={[styles.chartModeRow, { backgroundColor: colors.surface2 }]}>
             <TouchableOpacity
-              style={[styles.chartModeBtn, chartMode === 'grouped' && styles.chartModeBtnActive]}
+              style={[styles.chartModeBtn, chartMode === 'grouped' && { backgroundColor: colors.surface1 }]}
               onPress={() => setChartMode('grouped')}
             >
-              <Text style={[styles.chartModeBtnText, chartMode === 'grouped' && styles.chartModeBtnTextActive]}>
+              <Text
+                style={[
+                  styles.chartModeBtnText,
+                  { color: colors.inkSecondary },
+                  chartMode === 'grouped' && { color: colors.inkPrimary, fontWeight: '700' },
+                ]}
+              >
                 Grouped
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.chartModeBtn, chartMode === 'stacked' && styles.chartModeBtnActive]}
+              style={[styles.chartModeBtn, chartMode === 'stacked' && { backgroundColor: colors.surface1 }]}
               onPress={() => setChartMode('stacked')}
             >
-              <Text style={[styles.chartModeBtnText, chartMode === 'stacked' && styles.chartModeBtnTextActive]}>
+              <Text
+                style={[
+                  styles.chartModeBtnText,
+                  { color: colors.inkSecondary },
+                  chartMode === 'stacked' && { color: colors.inkPrimary, fontWeight: '700' },
+                ]}
+              >
                 Stacked
               </Text>
             </TouchableOpacity>
@@ -476,7 +551,12 @@ export const CustomerAnalyticsScreen: React.FC = () => {
         </View>
 
         {barChartData.length === 0 ? (
-          <Text style={styles.emptyNote}>No monthly trend data recorded yet.</Text>
+          <View style={styles.emptyGraphWrap}>
+            <EmptyGraphIllustration size={84} />
+            <Text style={[styles.emptyNote, { color: colors.inkSecondary }]}>
+              No monthly trend data recorded yet.
+            </Text>
+          </View>
         ) : (
           <AnalyticsBarChart
             data={barChartData}
@@ -489,32 +569,40 @@ export const CustomerAnalyticsScreen: React.FC = () => {
       </View>
 
       {/* 4. RECENT TRANSACTION ACTIVITY FEED (Latest Date & Time First) */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionHeader}>Recent Transactions ({sortedTransactions.length})</Text>
-          <View style={styles.chartTag}>
-            <Text style={styles.chartTagText}>Newest First</Text>
+          <Text style={[styles.sectionHeader, { color: colors.inkPrimary }]}>
+            Recent Transactions ({sortedTransactions.length})
+          </Text>
+          <View style={[styles.chartTag, { backgroundColor: colors.brandTint }]}>
+            <Text style={[styles.chartTagText, { color: colors.brandPrimary }]}>Newest First</Text>
           </View>
         </View>
 
         {sortedTransactions.length === 0 ? (
-          <Text style={styles.emptyNote}>No transactions logged for this customer.</Text>
+          <Text style={[styles.emptyNote, { color: colors.inkSecondary }]}>No transactions logged for this customer.</Text>
         ) : (
           sortedTransactions.slice(0, 5).map((tx) => {
             const isGave = tx.type === 'gave';
-            const color = isGave ? '#EF4444' : '#10B981';
-            const bg = isGave ? '#FEE2E2' : '#D1FAE5';
+            const color = isGave ? colors.liabilityPrimary : colors.assetPrimary;
+            const bg = isGave ? colors.liabilityBg : colors.assetBg;
 
             return (
-              <View key={tx.id} style={styles.recentTxRow}>
+              <View key={tx.id} style={[styles.recentTxRow, { borderBottomColor: colors.borderSubtle }]}>
                 <View style={styles.recentTxLeft}>
                   <View style={[styles.recentTxBadge, { backgroundColor: bg }]}>
                     <Text style={[styles.recentTxBadgeText, { color }]}>
                       {isGave ? 'You Gave' : 'You Received'}
                     </Text>
                   </View>
-                  <Text style={styles.recentTxDate}>{formatDateTime(tx.transactionDate)}</Text>
-                  {tx.note ? <Text style={styles.recentTxNote} numberOfLines={1}>{tx.note}</Text> : null}
+                  <Text style={[styles.recentTxDate, { color: colors.inkSecondary }]}>
+                    {formatDateTime(tx.transactionDate)}
+                  </Text>
+                  {tx.note ? (
+                    <Text style={[styles.recentTxNote, { color: colors.inkPrimary }]} numberOfLines={1}>
+                      {tx.note}
+                    </Text>
+                  ) : null}
                 </View>
                 <Text style={[styles.recentTxAmount, { color }]}>
                   {isGave ? '- ' : '+ '}{formatCurrency(tx.amount)}
@@ -525,15 +613,31 @@ export const CustomerAnalyticsScreen: React.FC = () => {
         )}
       </View>
 
-      {/* 5. EXPORT & ACCOUNTING SECTION */}
-      <View style={styles.exportSectionCard}>
-        <Text style={styles.exportSectionTitle}>Financial Statements & Accounting Export</Text>
-        <Text style={styles.exportSectionSub}>
-          Download print-ready statements or export for Excel and Tally Prime / ERP 9.
+      {/* 5. EXPORT & SHARING SECTION */}
+      <View style={[styles.exportSectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.exportSectionTitle, { color: colors.inkPrimary }]}>
+          Statements, Sharing &amp; Accounting Export
+        </Text>
+        <Text style={[styles.exportSectionSub, { color: colors.inkSecondary }]}>
+          Active period: <Text style={{ fontWeight: '800', color: '#4338CA' }}>{periodLabel}</Text> ({sortedTransactions.length} entries)
         </Text>
 
         <View style={styles.exportButtonsCol}>
-          {/* PDF Statement */}
+          {/* Share Button with Share, WhatsApp & Telegram Icons */}
+          <TouchableOpacity
+            style={styles.shareStatementBtn}
+            onPress={() => setShowShareModal(true)}
+            activeOpacity={0.85}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <ShareNetworkIcon size={18} color="#15803D" />
+              <Text style={styles.shareStatementBtnText}>Share</Text>
+              <WhatsAppLogoIcon size={19} />
+              <TelegramLogoIcon size={19} />
+            </View>
+          </TouchableOpacity>
+
+          {/* Direct PDF Statement */}
           <TouchableOpacity
             style={styles.pdfButton}
             onPress={handleGeneratePdf}
@@ -543,7 +647,7 @@ export const CustomerAnalyticsScreen: React.FC = () => {
             {isGeneratingPdf ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.pdfButtonText}>📄 Generate PDF Statement</Text>
+              <Text style={styles.pdfButtonText}>📄 PDF Report</Text>
             )}
           </TouchableOpacity>
 
@@ -558,7 +662,7 @@ export const CustomerAnalyticsScreen: React.FC = () => {
               {isExportingExcel ? (
                 <ActivityIndicator size="small" color="#059669" />
               ) : (
-                <Text style={styles.excelExportBtnText}>📊 Export to Excel (.csv)</Text>
+                <Text style={styles.excelExportBtnText}>📊 Excel (.csv)</Text>
               )}
             </TouchableOpacity>
 
@@ -571,12 +675,41 @@ export const CustomerAnalyticsScreen: React.FC = () => {
               {isExportingTally ? (
                 <ActivityIndicator size="small" color="#D97706" />
               ) : (
-                <Text style={styles.tallyExportBtnText}>🏛️ Export Tally XML</Text>
+                <Text style={styles.tallyExportBtnText}>🏛️ Tally (.xml)</Text>
               )}
             </TouchableOpacity>
           </View>
         </View>
       </View>
+
+      {/* Period Filter Modal (Month / Custom Date / Prev Tag / All) */}
+      <TransactionFilterModal
+        visible={showFilterModal}
+        currentFilter={
+          statementFilter.mode === 'all' ||
+          statementFilter.mode === 'prev_calculated' ||
+          statementFilter.mode === 'month' ||
+          statementFilter.mode === 'date_range'
+            ? (statementFilter as FilterState)
+            : { mode: 'all' }
+        }
+        transactions={transactions}
+        onApply={(newFilter) => setStatementFilter(newFilter)}
+        onClose={() => setShowFilterModal(false)}
+      />
+
+      {/* Full Multi-Format Share Modal (WhatsApp / Telegram / PDF / CSV / XML) */}
+      {customer && (
+        <ShareStatementModal
+          visible={showShareModal}
+          customer={customer}
+          transactions={transactions}
+          ownerName={profile?.displayName}
+          initialFilter={statementFilter}
+          showFormatSelector={true}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
     </ScrollView>
   );
 };
@@ -940,6 +1073,12 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     marginBottom: 14,
   },
+  emptyGraphWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    gap: 8,
+  },
   emptyNote: {
     fontSize: 13,
     color: '#94A3B8',
@@ -986,6 +1125,21 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 6,
     elevation: 2,
+  },
+  shareStatementBtn: {
+    height: 46,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  shareStatementBtnText: {
+    color: '#15803D',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   pdfButtonText: {
     color: '#FFFFFF',

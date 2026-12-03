@@ -15,7 +15,13 @@ export type RootStackParamList = {
   // Personal Khata
   CustomerDetail: { customerId: string };
   AddCustomer: undefined;
-  AddTransaction: { customerId: string; initialType?: 'gave' | 'got'; editTransactionId?: string };
+  AddTransaction: {
+    customerId: string;
+    initialType?: 'gave' | 'got';
+    editTransactionId?: string;
+    initialAmount?: number;
+    initialNote?: string;
+  };
   TransactionDetail: { transactionId: string };
   CustomerRecycleBin: { customerId: string };
   CustomerAnalytics: { customerId: string };
@@ -63,6 +69,7 @@ export type RootStackParamList = {
 
   // Security & App Lock
   AppLockScreen: { mode: 'unlock' | 'setup' | 'change' };
+  FeaturesGuide: undefined;
   Settings: undefined;
   NotificationCenter: undefined;
 };

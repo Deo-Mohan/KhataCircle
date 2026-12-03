@@ -114,8 +114,7 @@ describe('KhataCircle — Recurring Expenses & Accounting Export', () => {
       const logged = await app.recurringExpenseEngine.checkAndProcessRecurringExpenses(group.id, refDate);
 
       expect(logged.length).toBe(2);
-      expect(logged[0].totalAmount).toBe(1000);
-      expect(logged[1].totalAmount).toBe(3000);
+      expect(logged.map((l) => l.totalAmount).sort((a, b) => a - b)).toEqual([1000, 3000]);
 
       // Check active cycle has the expenses
       const cycle = await app.groupRepo.getActiveCycle(group.id);

@@ -30,6 +30,7 @@ export class ProfileRepository {
       display_name: string;
       google_email?: string;
       cloud_user_id?: string;
+      avatar_url?: string;
       upi_id?: string;
       currency?: string;
       currency_symbol?: string;
@@ -64,10 +65,17 @@ export class ProfileRepository {
       displayName: row.display_name,
       googleEmail: row.google_email,
       cloudUserId: row.cloud_user_id,
+      avatarUrl: row.avatar_url,
       upiId: row.upi_id,
       currency: row.currency || 'INR',
       currencySymbol: row.currency_symbol || '₹',
-      settlementEngine: (row as any).settlement_engine === 'advance' ? 'advance' : 'classic',
+      settlementEngine: (['classic', 'advance', 'pool', 'exact', 'direct'].includes((row as any).settlement_engine)
+        ? (row as any).settlement_engine
+        : 'classic'),
+      defaultSplitMethod:
+        (row as any).default_split_method === 'custom' || (row as any).default_split_method === 'percentage'
+          ? (row as any).default_split_method
+          : 'equal',
       isCloudSynced: row.is_cloud_synced === 1,
       lastSyncedAt: row.last_synced_at,
       createdAt: row.created_at,
@@ -99,6 +107,8 @@ export class ProfileRepository {
       displayName: data.displayName.trim(),
       currency: 'INR',
       currencySymbol: '₹',
+      settlementEngine: 'classic',
+      defaultSplitMethod: 'equal',
       isCloudSynced: false,
       createdAt: now,
       updatedAt: now
@@ -192,10 +202,24 @@ export class ProfileRepository {
       );
     }
 
+    if (updates.defaultSplitMethod !== undefined) {
+      await this.db.run(
+        `UPDATE local_profiles SET default_split_method = ?, updated_at = ? WHERE id = ?`,
+        [updates.defaultSplitMethod, now, updates.id]
+      );
+    }
+
     if (updates.currency !== undefined) {
       await this.db.run(
         `UPDATE local_profiles SET currency = ?, currency_symbol = ?, updated_at = ? WHERE id = ?`,
         [updates.currency, updates.currencySymbol || '₹', now, updates.id]
+      );
+    }
+
+    if (updates.avatarUrl !== undefined) {
+      await this.db.run(
+        `UPDATE local_profiles SET avatar_url = ?, updated_at = ? WHERE id = ?`,
+        [updates.avatarUrl?.trim() || null, now, updates.id]
       );
     }
 

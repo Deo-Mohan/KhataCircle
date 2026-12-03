@@ -3,12 +3,15 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useApp } from '../context/AppContext';
 import { Group } from '../types/index';
 import { dataEventHub } from '../core/DataEventHub';
+import { toPaise, toRupees } from '../utils/money';
 
 export function useGroupsList(userProfileId?: string) {
   const { app, profile } = useApp();
   const profileId = userProfileId || profile?.id || 'offline_primary';
 
   const [groups, setGroups] = useState<Group[]>([]);
+  const [groupSpendingMap, setGroupSpendingMap] = useState<Record<string, number>>({});
+  const [totalActiveSpending, setTotalActiveSpending] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const isMountedRef = useRef(true);
@@ -27,8 +30,31 @@ export function useGroupsList(userProfileId?: string) {
     }
     try {
       const list = await app.groupRepo.getGroups(profileId);
+      const spendingEntries = await Promise.all(
+        list.map(async (g) => {
+          try {
+            const activeCycle = await app.groupRepo.getActiveCycle(g.id);
+            if (!activeCycle) return [g.id, 0] as const;
+            const cycleExpenses = await app.expenseRepo.getExpensesByCycle(activeCycle.id, false);
+            const sumPaise = cycleExpenses.reduce((acc, exp) => acc + toPaise(exp.totalAmount || 0), 0);
+            return [g.id, toRupees(sumPaise)] as const;
+          } catch {
+            return [g.id, 0] as const;
+          }
+        })
+      );
+
+      const nextMap: Record<string, number> = {};
+      let totalPaise = 0;
+      for (const [id, rupees] of spendingEntries) {
+        nextMap[id] = rupees;
+        totalPaise += toPaise(rupees);
+      }
+
       if (isMountedRef.current) {
         setGroups(list);
+        setGroupSpendingMap(nextMap);
+        setTotalActiveSpending(toRupees(totalPaise));
       }
     } catch (err) {
       console.warn('[useGroupsList] Load error:', err);
@@ -47,10 +73,14 @@ export function useGroupsList(userProfileId?: string) {
     const unsubCycle = dataEventHub.on('cycles:changed', () => {
       void loadData();
     });
+    const unsubExp = dataEventHub.on('expenses:changed', () => {
+      void loadData();
+    });
 
     return () => {
       unsubGroup();
       unsubCycle();
+      unsubExp();
     };
   }, [loadData]);
 
@@ -62,6 +92,8 @@ export function useGroupsList(userProfileId?: string) {
 
   return {
     groups,
+    groupSpendingMap,
+    totalActiveSpending,
     isLoading,
     isRefreshing,
     reload: () => loadData(true)

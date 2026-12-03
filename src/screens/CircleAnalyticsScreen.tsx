@@ -26,14 +26,19 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
-import { Group, GroupExpense, GroupMember, ExpenseCycle } from '../types/index';
+import { Group, GroupExpense, GroupMember, ExpenseCycle, ExpenseParticipant } from '../types/index';
 import { CircleAnalyticsSummary, CircleAnalyticsPeriod } from '../services/CircleAnalyticsEngine';
 import { ReportService } from '../services/ReportService';
 import { ExportService } from '../services/ExportService';
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
+import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 import { AnalyticsBarChart, BarChartDataPoint, BarChartSeries } from '../components/AnalyticsBarChart';
+import { EmptyGraphIllustration } from '../components/EmptyGraphIllustration';
+import { AnimatedNumber } from '../components/AnimatedNumber';
+import { WhatsAppLogoIcon, TelegramLogoIcon, ShareNetworkIcon } from '../components/svg/LedgerIcons';
+import { ShareCircleStatementModal } from '../components/ShareCircleStatementModal';
 
 const CHART_PALETTE = [
   '#4F46E5', // Indigo
@@ -65,14 +70,16 @@ export const CircleAnalyticsScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { groupId } = route.params;
-  const { app } = useApp();
+  const { app, profile, colors } = useApp();
 
   const [group, setGroup] = useState<Group | null>(null);
   const [cycle, setCycle] = useState<ExpenseCycle | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [analytics, setAnalytics] = useState<CircleAnalyticsSummary | null>(null);
   const [expenses, setExpenses] = useState<GroupExpense[]>([]);
+  const [participants, setParticipants] = useState<ExpenseParticipant[]>([]);
   const [period, setPeriod] = useState<CircleAnalyticsPeriod>('current_cycle');
+  const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [isExportingExcel, setIsExportingExcel] = useState<boolean>(false);
@@ -107,10 +114,22 @@ export const CircleAnalyticsScreen: React.FC = () => {
       if (grp) {
         const activeCycle = await app.groupRepo.getActiveCycle(grp.id);
         setCycle(activeCycle);
-        if (activeCycle) {
-          const exps = await app.expenseRepo.getExpensesByCycle(activeCycle.id);
-          setExpenses(exps);
+        let scopedExpenses: GroupExpense[] = [];
+        if (period === 'all_cycles') {
+          const allCycles = await app.groupRepo.getGroupCycles(grp.id);
+          for (const cyc of allCycles) {
+            const cycExps = await app.expenseRepo.getExpensesByCycle(cyc.id);
+            scopedExpenses.push(...cycExps);
+          }
+        } else if (activeCycle) {
+          scopedExpenses = await app.expenseRepo.getExpensesByCycle(activeCycle.id);
         }
+        setExpenses(scopedExpenses);
+
+        const scopedParticipants = await app.expenseRepo.getParticipantsForExpenses(
+          scopedExpenses.map((e) => e.id)
+        );
+        setParticipants(scopedParticipants);
       }
     } catch (err) {
       console.warn('Failed to load circle analytics:', err);
@@ -206,8 +225,8 @@ export const CircleAnalyticsScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.colors.light.brandPrimary} />
+      <View style={[styles.center, { backgroundColor: colors.canvas }]}>
+        <ActivityIndicator size="large" color={colors.brandPrimary} />
       </View>
     );
   }
@@ -232,39 +251,63 @@ export const CircleAnalyticsScreen: React.FC = () => {
     });
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.canvas }]}
+      contentContainerStyle={styles.content}
+    >
       {/* Header Bar */}
       <View style={styles.headerRow}>
         <View>
-          <Text style={styles.groupTitle}>{group?.title || 'Circle'}</Text>
-          <Text style={styles.headerSub}>Spending Analytics & Visual Breakdown</Text>
+          <Text style={[styles.groupTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+            {group?.title || 'Circle'}
+          </Text>
+          <HandDrawnUnderline width={120} height={7} style={{ marginTop: 2, marginBottom: 4 }} />
+          <Text style={[styles.headerSub, { color: colors.inkSecondary }]}>
+            Spending Analytics & Visual Breakdown
+          </Text>
         </View>
         <TouchableOpacity
-          style={styles.binBtn}
+          style={[styles.binBtn, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
           onPress={() => navigation.navigate('CircleRecycleBin', { groupId })}
         >
-          <Text style={styles.binBtnText}>🗑️ Recycle Bin</Text>
+          <Text style={[styles.binBtnText, { color: colors.inkPrimary }]}>🗑️ Bin</Text>
         </TouchableOpacity>
       </View>
 
       {/* Period Filter */}
       <View style={styles.periodRow}>
         <TouchableOpacity
-          style={[styles.periodPill, period === 'current_cycle' && styles.periodPillActive]}
+          style={[
+            styles.periodPill,
+            { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+            period === 'current_cycle' && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+          ]}
           onPress={() => setPeriod('current_cycle')}
         >
           <Text
-            style={[styles.periodPillText, period === 'current_cycle' && styles.periodPillTextActive]}
+            style={[
+              styles.periodPillText,
+              { color: colors.inkSecondary },
+              period === 'current_cycle' && styles.periodPillTextActive,
+            ]}
           >
             Current Cycle
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.periodPill, period === 'all_cycles' && styles.periodPillActive]}
+          style={[
+            styles.periodPill,
+            { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+            period === 'all_cycles' && { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+          ]}
           onPress={() => setPeriod('all_cycles')}
         >
           <Text
-            style={[styles.periodPillText, period === 'all_cycles' && styles.periodPillTextActive]}
+            style={[
+              styles.periodPillText,
+              { color: colors.inkSecondary },
+              period === 'all_cycles' && styles.periodPillTextActive,
+            ]}
           >
             All Cycles
           </Text>
@@ -272,42 +315,60 @@ export const CircleAnalyticsScreen: React.FC = () => {
       </View>
 
       {/* Hero Total Spending Card */}
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <DecorativeCorner variant="brand" size={100} opacity={0.25} position="top-right" />
-        <Text style={styles.heroSub}>TOTAL GROUP SPENDING</Text>
-        <Text style={styles.heroAmount}>{formatCurrency(analytics?.totalSpending || 0)}</Text>
+        <Text style={[styles.heroSub, { color: colors.inkTertiary }]}>TOTAL GROUP SPENDING</Text>
+        <AnimatedNumber
+          value={analytics?.totalSpending || 0}
+          formatter={formatCurrency}
+          triggerKey={period}
+          style={[styles.heroAmount, { color: colors.brandPrimary }]}
+        />
         <View style={styles.heroBadgeRow}>
-          <Text style={styles.heroBadge}>{analytics?.expenseCount || 0} expenses logged</Text>
-          <Text style={styles.heroBadge}>• {analytics?.memberCount || 0} members</Text>
+          <Text style={[styles.heroBadge, { color: colors.inkSecondary }]}>
+            {analytics?.expenseCount || 0} expenses logged
+          </Text>
+          <Text style={[styles.heroBadge, { color: colors.inkSecondary }]}>
+            • {analytics?.memberCount || 0} members
+          </Text>
         </View>
       </View>
 
       {/* Quick Metrics Grid */}
       <View style={styles.metricsGrid}>
-        <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>Average Expense</Text>
-          <Text style={styles.metricVal}>{formatCurrency(analytics?.averageExpense || 0)}</Text>
-        </View>
-        <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>Largest Expense</Text>
-          <Text style={styles.metricVal}>
-            {analytics?.largestExpense ? formatCurrency(analytics.largestExpense.amount) : '—'}
+        <View style={[styles.metricCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.metricLabel, { color: colors.inkTertiary }]}>Average Expense</Text>
+          <Text style={[styles.metricVal, { color: colors.inkPrimary }]}>
+            {formatCurrency(analytics?.averageExpense || 0)}
           </Text>
-          <Text style={styles.metricSub} numberOfLines={1}>{analytics?.largestExpense?.description || ''}</Text>
+        </View>
+        <View style={[styles.metricCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.metricLabel, { color: colors.inkTertiary }]}>Largest Expense</Text>
+          <Text style={[styles.metricVal, { color: colors.inkPrimary }]}>
+            {analytics?.largestExpense ? formatCurrency(analytics.largestExpense.amount) : formatCurrency(0)}
+          </Text>
+          <Text style={[styles.metricSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+            {analytics?.largestExpense?.description || 'No expenses yet'}
+          </Text>
         </View>
       </View>
 
       {/* 1. VISUAL DONUT / PIE CHART: Member Contributions */}
-      <View style={styles.sectionCard}>
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Contribution Share (Pie Chart)</Text>
-          <View style={styles.chartTag}>
-            <Text style={styles.chartTagText}>Who Paid What</Text>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Contribution Share</Text>
+          <View style={[styles.chartTag, { backgroundColor: colors.brandTint }]}>
+            <Text style={[styles.chartTagText, { color: colors.brandPrimary }]}>Who Paid What</Text>
           </View>
         </View>
 
         {donutSlices.length === 0 ? (
-          <Text style={styles.emptyNote}>No member spending recorded yet.</Text>
+          <View style={styles.emptyGraphWrap}>
+            <EmptyGraphIllustration size={84} />
+            <Text style={[styles.emptyNote, { color: colors.inkSecondary }]}>
+              No member spending recorded yet.
+            </Text>
+          </View>
         ) : (
           <View style={styles.chartWrapper}>
             {/* SVG Donut Centerpiece */}
@@ -319,7 +380,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
                     cx="80"
                     cy="80"
                     r={RADIUS}
-                    stroke="#F1F5F9"
+                    stroke={colors.surface2}
                     strokeWidth={22}
                     fill="none"
                   />
@@ -344,7 +405,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
                   textAnchor="middle"
                   fontSize="10"
                   fontWeight="800"
-                  fill="#64748B"
+                  fill={colors.inkTertiary}
                 >
                   WHO PAID
                 </SvgText>
@@ -354,7 +415,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
                   textAnchor="middle"
                   fontSize="13.5"
                   fontWeight="900"
-                  fill="#0F172A"
+                  fill={colors.inkPrimary}
                 >
                   {formatCurrency(analytics?.totalSpending || 0)}
                 </SvgText>
@@ -366,21 +427,24 @@ export const CircleAnalyticsScreen: React.FC = () => {
               {analytics?.memberContributions.map((m, idx) => {
                 const color = CHART_PALETTE[idx % CHART_PALETTE.length];
                 return (
-                  <View key={m.profileId ? `contrib_${m.profileId}` : `contrib_idx_${idx}`} style={styles.legendRow}>
+                  <View
+                    key={m.profileId ? `contrib_${m.profileId}` : `contrib_idx_${idx}`}
+                    style={[styles.legendRow, { backgroundColor: colors.surface2 }]}
+                  >
                     <View style={styles.legendTop}>
                       <View style={styles.legendNameCol}>
                         <View style={[styles.legendDot, { backgroundColor: color }]} />
-                        <Text style={styles.legendName} numberOfLines={1}>
+                        <Text style={[styles.legendName, { color: colors.inkPrimary }]} numberOfLines={1}>
                           {m.displayName}
                         </Text>
                       </View>
                       <View style={styles.legendAmountCol}>
-                        <Text style={styles.legendAmount}>{formatCurrency(m.totalPaid)}</Text>
-                        <Text style={styles.legendPct}>{m.percentage}%</Text>
+                        <Text style={[styles.legendAmount, { color: colors.inkPrimary }]}>{formatCurrency(m.totalPaid)}</Text>
+                        <Text style={[styles.legendPct, { color: colors.inkTertiary }]}>{m.percentage}%</Text>
                       </View>
                     </View>
                     {/* Share Bar */}
-                    <View style={styles.miniBarTrack}>
+                    <View style={[styles.miniBarTrack, { backgroundColor: colors.borderSubtle }]}>
                       <View
                         style={[
                           styles.miniBarFill,
@@ -401,11 +465,11 @@ export const CircleAnalyticsScreen: React.FC = () => {
 
       {/* 2. VISUAL BAR CHART: Category Spending Breakdown */}
       {analytics && analytics.categoryDistribution.length > 0 && (
-        <View style={styles.sectionCard}>
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Category Spending Breakdown</Text>
-            <View style={styles.chartTag}>
-              <Text style={styles.chartTagText}>Expense Types</Text>
+            <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Category Spending Breakdown</Text>
+            <View style={[styles.chartTag, { backgroundColor: colors.brandTint }]}>
+              <Text style={[styles.chartTagText, { color: colors.brandPrimary }]}>Expense Types</Text>
             </View>
           </View>
 
@@ -531,14 +595,27 @@ export const CircleAnalyticsScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Export & Accounting Suite */}
+      {/* Export & Sharing Suite */}
       <View style={styles.exportCard}>
-        <Text style={styles.exportTitle}>Cycle Statement & Accounting Export</Text>
+        <Text style={styles.exportTitle}>Cycle Statement, Sharing &amp; Accounting Export</Text>
         <Text style={styles.exportSub}>
-          Download official PDF statements or export to Excel and Tally Prime / ERP 9.
+          Share filtered statements (All, Month, Custom Date) via WhatsApp / Telegram or export for Excel and Tally.
         </Text>
 
         <View style={styles.exportBtnCol}>
+          <TouchableOpacity
+            style={styles.shareStatementBtn}
+            onPress={() => setShowShareModal(true)}
+            activeOpacity={0.85}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <ShareNetworkIcon size={18} color="#15803D" />
+              <Text style={styles.shareStatementBtnText}>Share</Text>
+              <WhatsAppLogoIcon size={19} />
+              <TelegramLogoIcon size={19} />
+            </View>
+          </TouchableOpacity>
+
           <TouchableOpacity
             style={styles.pdfBtn}
             onPress={handleGeneratePdf}
@@ -548,7 +625,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
             {isGeneratingPdf ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.pdfBtnText}>📄 Generate PDF Statement</Text>
+              <Text style={styles.pdfBtnText}>📄 PDF Report</Text>
             )}
           </TouchableOpacity>
 
@@ -562,7 +639,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
               {isExportingExcel ? (
                 <ActivityIndicator size="small" color="#059669" />
               ) : (
-                <Text style={styles.excelBtnText}>📊 Export to Excel (.csv)</Text>
+                <Text style={styles.excelBtnText}>📊 Excel (.csv)</Text>
               )}
             </TouchableOpacity>
 
@@ -575,12 +652,27 @@ export const CircleAnalyticsScreen: React.FC = () => {
               {isExportingTally ? (
                 <ActivityIndicator size="small" color="#D97706" />
               ) : (
-                <Text style={styles.tallyBtnText}>🏛️ Export Tally XML</Text>
+                <Text style={styles.tallyBtnText}>🏛️ Tally (.xml)</Text>
               )}
             </TouchableOpacity>
           </View>
         </View>
       </View>
+
+      {group && (
+        <ShareCircleStatementModal
+          visible={showShareModal}
+          group={group}
+          cycle={cycle}
+          expenses={expenses}
+          members={members}
+          participants={participants}
+          settlementEngine={profile?.settlementEngine || 'classic'}
+          ownerName={profile?.displayName}
+          showFormatSelector={true}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
     </ScrollView>
   );
 };
@@ -902,6 +994,12 @@ const styles = StyleSheet.create({
     height: 5,
     borderRadius: 2.5,
   },
+  emptyGraphWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    gap: 8,
+  },
   emptyNote: {
     fontSize: 13,
     color: '#94A3B8',
@@ -997,6 +1095,21 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 6,
     elevation: 2,
+  },
+  shareStatementBtn: {
+    height: 46,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  shareStatementBtnText: {
+    color: '#15803D',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   pdfBtnText: {
     color: '#FFFFFF',
