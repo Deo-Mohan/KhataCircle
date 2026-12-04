@@ -55,7 +55,7 @@ export const WhoOwesWhomScreen: React.FC = () => {
         app.groupRepo.getMembers(groupId),
         app.expenseRepo.getExpensesByCycle(cycleId, false),
         app.db.all<{ id: string; upi_id?: string }>('SELECT id, upi_id FROM local_profiles'),
-        app.db.get<{ name: string }>('SELECT name FROM groups WHERE id = ?', [groupId]),
+        app.db.get<{ title: string }>('SELECT title FROM groups WHERE id = ?', [groupId]),
         app.db.get<{ cycle_title: string }>('SELECT cycle_title FROM expense_cycles WHERE id = ?', [cycleId]),
       ]);
       const participants: ExpenseParticipant[] = await app.expenseRepo.getParticipantsForExpenses(
@@ -63,7 +63,7 @@ export const WhoOwesWhomScreen: React.FC = () => {
       );
 
       setMembers(groupMembers);
-      setGroupName(groupRow?.name || '');
+      setGroupName(groupRow?.title || '');
       setCycleTitle(cycleRow?.cycle_title || '');
       setTotalSpending(expenses.reduce((sum, e) => sum + e.totalAmount, 0));
 
@@ -73,7 +73,7 @@ export const WhoOwesWhomScreen: React.FC = () => {
       }
       setProfileUpiMap(upiMap);
 
-      const memberIds = groupMembers.map((m) => m.userId || m.profileId || m.userEmail);
+      const memberIds = groupMembers.map((m) => m.profileId || m.userId || m.userEmail || m.id);
       const engineMode = profile?.settlementEngine || 'classic';
 
       const balances = GroupBalanceEngine.calculateCycleBalances({

@@ -16,6 +16,8 @@ import {
 import QRCode from 'react-native-qrcode-svg';
 import { QrCodeIcon } from './svg/LedgerIcons';
 import { validateUpiId, buildUpiUri } from '../utils/upi';
+import { runWithoutAutoLock } from '../utils/appLockGuard';
+import { BlurredModalBackdrop } from './BlurredModalBackdrop';
 
 interface UpiQrModalProps {
   visible: boolean;
@@ -51,9 +53,11 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
 
   const handleShare = async () => {
     try {
-      await Share.share({
-        message: `Pay to ${cleanName} via UPI: ${cleanUpi}\nLink: ${upiUri}`,
-      });
+      await runWithoutAutoLock(() =>
+        Share.share({
+          message: `Pay to ${cleanName} via UPI: ${cleanUpi}\nLink: ${upiUri}`,
+        })
+      );
     } catch {
       // Ignored
     }
@@ -71,7 +75,8 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: 'transparent' }]}>
+        <BlurredModalBackdrop />
         <View style={styles.modalCard}>
           {/* Header */}
           <View style={styles.headerRow}>

@@ -38,6 +38,7 @@ import { AnimatedNumber } from '../components/AnimatedNumber';
 import { TransactionFilterModal, FilterState } from '../components/TransactionFilterModal';
 import { ShareStatementModal } from '../components/ShareStatementModal';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
 import { theme } from '../utils/theme';
 import {
   StatementFilterState,
@@ -598,11 +599,20 @@ export const CustomerAnalyticsScreen: React.FC = () => {
                   <Text style={[styles.recentTxDate, { color: colors.inkSecondary }]}>
                     {formatDateTime(tx.transactionDate)}
                   </Text>
-                  {tx.note ? (
-                    <Text style={[styles.recentTxNote, { color: colors.inkPrimary }]} numberOfLines={1}>
-                      {tx.note}
-                    </Text>
-                  ) : null}
+                  {(() => {
+                    const noteMeta = extractTransactionMetaFromNote(tx.note);
+                    if (!noteMeta.paymentApp && !noteMeta.cleanText) return null;
+                    return (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                        {noteMeta.paymentApp ? <PaymentAppIcon id={noteMeta.paymentApp} size={15} /> : null}
+                        {noteMeta.cleanText ? (
+                          <Text style={[styles.recentTxNote, { color: colors.inkPrimary, marginTop: 0, flex: 1 }]} numberOfLines={1}>
+                            {noteMeta.cleanText}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })()}
                 </View>
                 <Text style={[styles.recentTxAmount, { color }]}>
                   {isGave ? '- ' : '+ '}{formatCurrency(tx.amount)}

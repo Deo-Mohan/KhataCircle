@@ -3,6 +3,7 @@
  */
 
 import { Platform, Share, Linking } from 'react-native';
+import { runWithoutAutoLock } from './appLockGuard';
 
 /**
  * Copies text to the clipboard on web (including non-HTTPS LAN fallbacks)
@@ -39,7 +40,7 @@ export async function copyTextWithFallback(text: string): Promise<'copied' | 'sh
 
   // Native fallback: RN Share sheet allows 1-tap Copy or direct paste into WhatsApp
   try {
-    await Share.share({ message: text });
+    await runWithoutAutoLock(() => Share.share({ message: text }));
     return 'shared';
   } catch {
     return 'failed';
@@ -100,7 +101,7 @@ export async function shareToWhatsAppOrSystem(
   }
 
   try {
-    await Share.share({ message: text, title });
+    await runWithoutAutoLock(() => Share.share({ message: text, title }));
   } catch (err) {
     console.warn('Share failed:', err);
   }

@@ -20,6 +20,7 @@ import {
 import { CalendarPicker } from './CalendarPicker';
 import { PersonalTransaction } from '../types/index';
 import { useApp } from '../context/AppContext';
+import { BlurredModalBackdrop } from './BlurredModalBackdrop';
 
 export type FilterMode = 'all' | 'prev_calculated' | 'month' | 'date_range';
 export type TransactionSortBy = 'newest' | 'oldest' | 'highest' | 'lowest';
@@ -128,7 +129,8 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { backgroundColor: 'transparent' }]}>
+        <BlurredModalBackdrop />
         <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
@@ -380,14 +382,26 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
           {/* Action Buttons */}
           <View style={[styles.footerRow, { borderTopColor: colors.borderSubtle }]}>
             <TouchableOpacity
-              style={[styles.resetBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}
+              style={[
+                styles.resetBtn,
+                {
+                  backgroundColor: colors.surface1,
+                  borderColor: colors.borderSubtle,
+                },
+              ]}
               onPress={handleReset}
             >
-              <Text style={[styles.resetBtnText, { color: colors.inkSecondary }]}>Clear / Reset</Text>
+              <Text style={[styles.resetBtnText, { color: colors.inkPrimary }]}>Clear / Reset</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.applyBtn, { backgroundColor: colors.brandPrimary }]}
+              style={[
+                styles.applyBtn,
+                {
+                  backgroundColor: colors.brandPrimary,
+                  borderColor: colors.brandPrimary,
+                },
+              ]}
               onPress={handleApply}
             >
               <Text style={styles.applyBtnText}>Apply Filter</Text>
@@ -668,7 +682,6 @@ const styles = StyleSheet.create({
   },
   footerRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
     gap: 10,
     marginTop: 14,
     borderTopWidth: 1,
@@ -676,24 +689,36 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   resetBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
+    flex: 1,
+    height: 48,
+    borderWidth: 1.5,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 16,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#F1F5F9',
   },
   resetBtnText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#64748B',
   },
   applyBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 10,
+    flex: 1,
+    height: 48,
+    borderWidth: 1.5,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#4F46E5',
   },
   applyBtnText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#FFFFFF',
   },

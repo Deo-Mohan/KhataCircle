@@ -24,6 +24,7 @@ import { EmptyStateView } from '../components/EmptyStateView';
 import { theme } from '../utils/theme';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
 
 type RouteProps = RouteProp<RootStackParamList, 'CircleRecycleBin'>;
 
@@ -207,7 +208,15 @@ export const CircleRecycleBinScreen: React.FC = () => {
             <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
               <View style={styles.cardTop}>
                 <View style={{ flex: 1, alignItems: 'flex-start', marginRight: 8 }}>
-                  <Text style={[styles.expTitle, { color: colors.inkPrimary }]}>{item.description}</Text>
+                  {(() => {
+                    const meta = extractTransactionMetaFromNote(item.description);
+                    return (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {meta.paymentApp ? <PaymentAppIcon id={meta.paymentApp} size={15} /> : null}
+                        <Text style={[styles.expTitle, { color: colors.inkPrimary }]}>{meta.cleanText || item.description}</Text>
+                      </View>
+                    );
+                  })()}
                   <View
                     style={{
                       backgroundColor: colors.surface2,

@@ -32,6 +32,8 @@ import { useApp } from '../context/AppContext';
 import { useGroupWorkspace } from '../hooks/useGroupWorkspace';
 import { formatCurrency } from '../utils/money';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
+import { PaymentAppIcon, extractPaymentAppFromNote } from '../components/PaymentAppSelector';
 import { PrivacyAmount } from '../components/PrivacyAmount';
 import { EmptyStateView } from '../components/EmptyStateView';
 import { BankCapitalAnimation } from '../components/BankCapitalAnimation';
@@ -41,8 +43,6 @@ import { BidirectionalSwipeRow } from '../components/BidirectionalSwipeRow';
 import { EditHistoryTable } from '../components/EditHistoryTable';
 import { GroupExpense, ExpenseEdit, GroupCategory } from '../types/index';
 import { SettlementEngine } from '../services/SettlementEngine';
-import { MagicNotificationToast, MagicNotificationItem } from '../components/MagicNotification';
-import { dataEventHub } from '../core/DataEventHub';
 import { ShareCircleStatementModal } from '../components/ShareCircleStatementModal';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { AvatarBadge } from '../components/AvatarBadge';
@@ -81,22 +81,6 @@ export const GroupDashboardScreen: React.FC = () => {
   const [editDescription, setEditDescription] = useState('');
   const [editCycleBudgetStr, setEditCycleBudgetStr] = useState('');
   const [isSavingGroup, setIsSavingGroup] = useState(false);
-
-  // Magic UI Animated Notification toast
-  const [magicToast, setMagicToast] = useState<MagicNotificationItem | null>(null);
-
-  React.useEffect(() => {
-    const unsub = dataEventHub.on('transaction:added_toast', (payload) => {
-      setMagicToast({
-        name: payload.name,
-        description: payload.description,
-        icon: payload.icon,
-        color: payload.color,
-        time: payload.time || 'Just now',
-      });
-    });
-    return unsub;
-  }, []);
 
   const handleShowEdits = async (exp: GroupExpense) => {
     if (!app) return;
@@ -365,12 +349,6 @@ export const GroupDashboardScreen: React.FC = () => {
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
-
-      <MagicNotificationToast
-        item={magicToast}
-        visible={Boolean(magicToast)}
-        onDismiss={() => setMagicToast(null)}
-      />
 
       <FlatList
         style={styles.flatList}
@@ -765,67 +743,74 @@ export const GroupDashboardScreen: React.FC = () => {
                 </View>
               ) : (
                 <View style={{ marginTop: 10, gap: 8 }}>
-                  {simplifiedSettlements.slice(0, 3).map((item, sIdx) => (
-                    <View
-                      key={`dash_settle_${sIdx}`}
-                      style={[
-                        styles.settlementItemRow,
-                        { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
-                      ]}
-                    >
+                  <ScrollView
+                    style={simplifiedSettlements.length > 3 ? { maxHeight: 215 } : undefined}
+                    contentContainerStyle={{ gap: 8 }}
+                    nestedScrollEnabled={true}
+                    showsVerticalScrollIndicator={simplifiedSettlements.length > 3}
+                  >
+                    {simplifiedSettlements.map((item, sIdx) => (
                       <View
+                        key={`dash_settle_${sIdx}`}
                         style={[
-                          styles.settlementDot,
-                          item.isUserFrom
-                            ? styles.settlementDotPay
-                            : item.isUserTo
-                            ? styles.settlementDotGet
-                            : styles.settlementDotPeer,
-                        ]}
-                      />
-                      <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text
-                          style={[
-                            styles.settlementMainText,
-                            { color: colors.inkPrimary },
-                            (item.isUserFrom || item.isUserTo) && styles.settlementMainTextBold,
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {item.text}
-                        </Text>
-                        <Text
-                          style={[styles.settlementHinglishText, { color: colors.inkSecondary }]}
-                          numberOfLines={1}
-                        >
-                          {item.hinglish}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.settlementAmountPill,
-                          item.isUserFrom
-                            ? styles.settlementPillPay
-                            : item.isUserTo
-                            ? styles.settlementPillGet
-                            : styles.settlementPillPeer,
+                          styles.settlementItemRow,
+                          { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
                         ]}
                       >
-                        <Text
+                        <View
                           style={[
-                            styles.settlementAmountVal,
+                            styles.settlementDot,
                             item.isUserFrom
-                              ? styles.textPay
+                              ? styles.settlementDotPay
                               : item.isUserTo
-                              ? styles.textGet
-                              : styles.textSettled,
+                              ? styles.settlementDotGet
+                              : styles.settlementDotPeer,
+                          ]}
+                        />
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text
+                            style={[
+                              styles.settlementMainText,
+                              { color: colors.inkPrimary },
+                              (item.isUserFrom || item.isUserTo) && styles.settlementMainTextBold,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {item.text}
+                          </Text>
+                          <Text
+                            style={[styles.settlementHinglishText, { color: colors.inkSecondary }]}
+                            numberOfLines={1}
+                          >
+                            {item.hinglish}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.settlementAmountPill,
+                            item.isUserFrom
+                              ? styles.settlementPillPay
+                              : item.isUserTo
+                              ? styles.settlementPillGet
+                              : styles.settlementPillPeer,
                           ]}
                         >
-                          ₹{item.amountRupees}
-                        </Text>
+                          <Text
+                            style={[
+                              styles.settlementAmountVal,
+                              item.isUserFrom
+                                ? styles.textPay
+                                : item.isUserTo
+                                ? styles.textGet
+                                : styles.textSettled,
+                            ]}
+                          >
+                            ₹{item.amountRupees}
+                          </Text>
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    ))}
+                  </ScrollView>
 
                   <TouchableOpacity
                     style={styles.settlementScrollHint}
@@ -950,15 +935,25 @@ export const GroupDashboardScreen: React.FC = () => {
               />
 
               <View style={styles.expenseDetails}>
-                <Text
-                  style={[
-                    styles.expenseDesc,
-                    { color: colors.inkPrimary, fontFamily: theme.typography.fonts.bodyBold },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {item.description}
-                </Text>
+                {(() => {
+                  const parsedDesc = extractPaymentAppFromNote(item.description);
+                  return (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      {parsedDesc.paymentApp ? (
+                        <PaymentAppIcon id={parsedDesc.paymentApp} size={16} />
+                      ) : null}
+                      <Text
+                        style={[
+                          styles.expenseDesc,
+                          { color: colors.inkPrimary, fontFamily: theme.typography.fonts.bodyBold, flex: 1 },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {parsedDesc.cleanText || item.description}
+                      </Text>
+                    </View>
+                  );
+                })()}
                 <View style={styles.expenseMetaRow}>
                   <Text
                     style={[
@@ -1043,24 +1038,25 @@ export const GroupDashboardScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setShowEditsModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+        <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
+          <View style={[styles.modalCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
             <View style={styles.modalHeaderRow}>
               <View>
-                <Text style={styles.modalTitle}>Expense Edit History</Text>
-                <Text style={styles.modalSubtitle}>Showing last 2 edits (NOW vs PREV comparison)</Text>
+                <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>Expense Edit History</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.inkSecondary }]}>Showing last 2 edits (NOW vs PREV comparison)</Text>
               </View>
               <TouchableOpacity
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { backgroundColor: colors.surface2 }]}
                 onPress={() => setShowEditsModal(false)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: colors.inkSecondary }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
             {loadingEdits ? (
-              <ActivityIndicator size="small" color="#4F46E5" style={{ marginVertical: 20 }} />
+              <ActivityIndicator size="small" color={colors.brandPrimary} style={{ marginVertical: 20 }} />
             ) : selectedExpenseForEdits ? (
               <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
                 <EditHistoryTable
@@ -1075,7 +1071,7 @@ export const GroupDashboardScreen: React.FC = () => {
             ) : null}
 
             <TouchableOpacity
-              style={styles.modalDoneBtn}
+              style={[styles.modalDoneBtn, { backgroundColor: colors.brandPrimary }]}
               onPress={() => setShowEditsModal(false)}
               activeOpacity={0.8}
             >
@@ -1092,7 +1088,8 @@ export const GroupDashboardScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setShowEditGroupModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
           <View
             style={[
               styles.editGroupModalCard,

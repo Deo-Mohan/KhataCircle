@@ -9,7 +9,9 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { TransactionType } from '../types/index';
+import { useApp } from '../context/AppContext';
 import { formatCurrency } from '../utils/money';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from './PaymentAppSelector';
 
 export interface GenericEditItem {
   id?: string;
@@ -36,10 +38,15 @@ interface EditHistoryTableProps {
 }
 
 export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, currentTx }) => {
+  const { colors, isDarkMode } = useApp();
+
+  const nowTextColor = isDarkMode ? colors.assetPrimary : colors.assetDark;
+  const prevTextColor = isDarkMode ? colors.liabilityPrimary : colors.liabilityDark;
+
   if (!edits || edits.length === 0) {
     return (
-      <View style={styles.emptyBox}>
-        <Text style={styles.emptyText}>No previous edits recorded for this entry.</Text>
+      <View style={[styles.emptyBox, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.emptyText, { color: colors.inkTertiary }]}>No previous edits recorded for this entry.</Text>
       </View>
     );
   }
@@ -115,100 +122,127 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
         const showBill = billDeleted;
 
         return (
-          <View key={edit.id ? `edit_${edit.id}` : `edit_idx_${idx}`} style={styles.editSection}>
+          <View
+            key={edit.id ? `edit_${edit.id}` : `edit_idx_${idx}`}
+            style={[styles.editSection, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, shadowColor: colors.borderBold }]}
+          >
             {/* Header: e.g. Edit 1 at 10:00 am 27 Nov */}
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitleText}>{formatEditHeader(edit.editedAt, idx)}</Text>
-              <Text style={styles.versionBadge}>Snapshot #{idx + 1}</Text>
+            <View style={[styles.sectionHeaderRow, { backgroundColor: colors.surface2, borderBottomColor: colors.borderSubtle }]}>
+              <Text style={[styles.sectionTitleText, { color: colors.inkPrimary }]}>{formatEditHeader(edit.editedAt, idx)}</Text>
+              <Text
+                style={[
+                  styles.versionBadge,
+                  {
+                    color: isDarkMode ? colors.accentYellow : '#D97706',
+                    backgroundColor: isDarkMode ? colors.accentYellowBg : '#FEF3C7',
+                  },
+                ]}
+              >
+                Snapshot #{idx + 1}
+              </Text>
             </View>
 
             {/* 2-Column Comparison Table */}
-            <View style={styles.table}>
+            <View style={[styles.table, { backgroundColor: colors.surface1 }]}>
               {/* Table Header */}
-              <View style={styles.tableHeaderRow}>
-                <View style={styles.fieldColHeader}>
-                  <Text style={styles.headerLabelText}>FIELD</Text>
+              <View style={[styles.tableHeaderRow, { borderBottomColor: colors.borderSubtle, backgroundColor: colors.surface2 }]}>
+                <View style={[styles.fieldColHeader, { borderRightColor: colors.borderSubtle }]}>
+                  <Text style={[styles.headerLabelText, { color: colors.inkTertiary }]}>FIELD</Text>
                 </View>
-                <View style={styles.nowColHeader}>
-                  <Text style={styles.headerNowText}>NOW (Current)</Text>
+                <View style={[styles.nowColHeader, { backgroundColor: colors.assetBg, borderRightColor: colors.borderSubtle }]}>
+                  <Text style={[styles.headerNowText, { color: nowTextColor }]}>NOW (Current)</Text>
                 </View>
-                <View style={styles.prevColHeader}>
-                  <Text style={styles.headerPrevText}>PREV (Previous)</Text>
+                <View style={[styles.prevColHeader, { backgroundColor: colors.liabilityBg }]}>
+                  <Text style={[styles.headerPrevText, { color: prevTextColor }]}>PREV (Previous)</Text>
                 </View>
               </View>
 
               {/* Rows: ONLY SHOW EDITED DATA */}
               {showAmount && (
-                <View style={styles.tableRow}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.fieldNameText}>Amount</Text>
+                <View style={[styles.tableRow, { borderBottomColor: colors.borderSubtle }]}>
+                  <View style={[styles.fieldCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface2 }]}>
+                    <Text style={[styles.fieldNameText, { color: colors.inkSecondary }]}>Amount</Text>
                   </View>
-                  <View style={styles.nowCol}>
-                    <Text style={styles.nowValueText}>
+                  <View style={[styles.nowCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}>
+                    <Text style={[styles.nowValueText, { color: nowTextColor }]}>
                       {formatCurrency(currAmount)}
                     </Text>
                     {currentTx.type ? (
-                      <Text style={styles.subTypeText}>{currentTx.type.toUpperCase()}</Text>
+                      <Text style={[styles.subTypeText, { color: colors.inkTertiary }]}>{currentTx.type.toUpperCase()}</Text>
                     ) : null}
                   </View>
-                  <View style={styles.prevCol}>
-                    <Text style={styles.prevValueText}>
+                  <View style={[styles.prevCol, { backgroundColor: colors.surface1 }]}>
+                    <Text style={[styles.prevValueText, { color: prevTextColor }]}>
                       {formatCurrency(edit.previousAmount ?? 0)}
                     </Text>
                     {edit.previousType ? (
-                      <Text style={styles.subTypeText}>{edit.previousType.toUpperCase()}</Text>
+                      <Text style={[styles.subTypeText, { color: colors.inkTertiary }]}>{edit.previousType.toUpperCase()}</Text>
                     ) : null}
                   </View>
                 </View>
               )}
 
               {showDate && (
-                <View style={styles.tableRow}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.fieldNameText}>Date</Text>
+                <View style={[styles.tableRow, { borderBottomColor: colors.borderSubtle }]}>
+                  <View style={[styles.fieldCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface2 }]}>
+                    <Text style={[styles.fieldNameText, { color: colors.inkSecondary }]}>Date</Text>
                   </View>
-                  <View style={styles.nowCol}>
-                    <Text style={styles.nowValueText}>
+                  <View style={[styles.nowCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}>
+                    <Text style={[styles.nowValueText, { color: nowTextColor }]}>
                       {formatDateDisplay(currDate)}
                     </Text>
                   </View>
-                  <View style={styles.prevCol}>
-                    <Text style={styles.prevValueText}>
+                  <View style={[styles.prevCol, { backgroundColor: colors.surface1 }]}>
+                    <Text style={[styles.prevValueText, { color: prevTextColor }]}>
                       {formatDateDisplay(edit.previousDate || '')}
                     </Text>
                   </View>
                 </View>
               )}
 
-              {showNote && (
-                <View style={styles.tableRow}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.fieldNameText}>Note / Description</Text>
+              {showNote && (() => {
+                const currMeta = extractTransactionMetaFromNote(currNote);
+                const prevMeta = extractTransactionMetaFromNote(edit.previousNote || '');
+                return (
+                  <View style={[styles.tableRow, { borderBottomColor: colors.borderSubtle }]}>
+                    <View style={[styles.fieldCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface2 }]}>
+                      <Text style={[styles.fieldNameText, { color: colors.inkSecondary }]}>Note / Description</Text>
+                    </View>
+                    <View style={[styles.nowCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        {currMeta.paymentApp ? (
+                          <PaymentAppIcon id={currMeta.paymentApp} size={15} />
+                        ) : null}
+                        <Text style={[styles.nowValueText, { flex: 1, color: nowTextColor }]} numberOfLines={2}>
+                          {currMeta.cleanText || '(None)'}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={[styles.prevCol, { backgroundColor: colors.surface1 }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        {prevMeta.paymentApp ? (
+                          <PaymentAppIcon id={prevMeta.paymentApp} size={15} />
+                        ) : null}
+                        <Text style={[styles.prevValueText, { flex: 1, color: prevTextColor }]} numberOfLines={2}>
+                          {prevMeta.cleanText || '(None)'}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
-                  <View style={styles.nowCol}>
-                    <Text style={styles.nowValueText} numberOfLines={2}>
-                      {currNote || '(None)'}
-                    </Text>
-                  </View>
-                  <View style={styles.prevCol}>
-                    <Text style={styles.prevValueText} numberOfLines={2}>
-                      {edit.previousNote || '(None)'}
-                    </Text>
-                  </View>
-                </View>
-              )}
+                );
+              })()}
 
               {showBill && (
-                <View style={[styles.tableRow, styles.lastRow]}>
-                  <View style={styles.fieldCol}>
-                    <Text style={styles.fieldNameText}>Bill / Receipt</Text>
+                <View style={[styles.tableRow, styles.lastRow, { borderBottomColor: colors.borderSubtle }]}>
+                  <View style={[styles.fieldCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface2 }]}>
+                    <Text style={[styles.fieldNameText, { color: colors.inkSecondary }]}>Bill / Receipt</Text>
                   </View>
-                  <View style={styles.nowCol}>
-                    <Text style={styles.nowValueText}>No receipt</Text>
-                    <Text style={styles.subTypeText}>REMOVED</Text>
+                  <View style={[styles.nowCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}>
+                    <Text style={[styles.nowValueText, { color: nowTextColor }]}>No receipt</Text>
+                    <Text style={[styles.subTypeText, { color: colors.inkTertiary }]}>REMOVED</Text>
                   </View>
-                  <View style={styles.prevCol}>
-                    <Text style={[styles.prevValueText, { color: '#DC2626', fontWeight: '700' }]}>
+                  <View style={[styles.prevCol, { backgroundColor: colors.surface1 }]}>
+                    <Text style={[styles.prevValueText, { color: prevTextColor, fontWeight: '700' }]}>
                       Bill deleted 🗑️
                     </Text>
                   </View>

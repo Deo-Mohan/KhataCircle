@@ -23,6 +23,7 @@ import { RecurringExpense, GroupMember } from '../types/index';
 import { formatCurrency } from '../utils/money';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
 
 type RouteProps = RouteProp<RootStackParamList, 'RecurringExpenses'>;
 
@@ -445,7 +446,8 @@ export const RecurringExpensesScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
           <View style={[styles.modalContent, { backgroundColor: colors.surface1 }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>

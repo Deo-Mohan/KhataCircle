@@ -7,15 +7,17 @@
  * - Automatic auto-dismiss with swipe/tap to dismiss
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Animated,
   TouchableOpacity,
-  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useApp } from '../context/AppContext';
+import { dataEventHub } from '../core/DataEventHub';
 
 export interface MagicNotificationItem {
   id?: string;
@@ -37,11 +39,16 @@ export const MagicNotificationCard: React.FC<MagicNotificationCardProps> = ({
   onPress,
   style,
 }) => {
+  const { colors } = useApp();
   return (
     <TouchableOpacity
       activeOpacity={0.88}
       onPress={onPress}
-      style={[styles.card, style]}
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+        style,
+      ]}
     >
       <View style={styles.contentRow}>
         <View style={[styles.iconBox, { backgroundColor: item.color }]}>
@@ -50,13 +57,13 @@ export const MagicNotificationCard: React.FC<MagicNotificationCardProps> = ({
 
         <View style={styles.textCol}>
           <View style={styles.titleRow}>
-            <Text style={styles.titleText} numberOfLines={1}>
+            <Text style={[styles.titleText, { color: colors.inkPrimary }]} numberOfLines={1}>
               {item.name}
             </Text>
-            <Text style={styles.dotSeparator}>·</Text>
-            <Text style={styles.timeText}>{item.time}</Text>
+            <Text style={[styles.dotSeparator, { color: colors.inkTertiary }]}>·</Text>
+            <Text style={[styles.timeText, { color: colors.inkTertiary }]}>{item.time}</Text>
           </View>
-          <Text style={styles.descText} numberOfLines={2}>
+          <Text style={[styles.descText, { color: colors.inkSecondary }]} numberOfLines={2}>
             {item.description}
           </Text>
         </View>
@@ -78,6 +85,7 @@ export const MagicNotificationToast: React.FC<MagicNotificationToastProps> = ({
   onDismiss,
   durationMs = 3800,
 }) => {
+  const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(-120)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.92)).current;
@@ -149,6 +157,7 @@ export const MagicNotificationToast: React.FC<MagicNotificationToastProps> = ({
       style={[
         styles.toastWrapper,
         {
+          top: Math.max(insets.top, 10) + 6,
           opacity,
           transform: [{ translateY }, { scale }],
         },
@@ -161,13 +170,38 @@ export const MagicNotificationToast: React.FC<MagicNotificationToastProps> = ({
   );
 };
 
+export const MagicNotificationHost: React.FC = () => {
+  const [item, setItem] = useState<MagicNotificationItem | null>(null);
+
+  useEffect(() => {
+    const unsub = dataEventHub.on('transaction:added_toast', (payload) => {
+      setItem({
+        name: payload.name,
+        description: payload.description,
+        icon: payload.icon,
+        color: payload.color,
+        time: payload.time || 'Just now',
+      });
+    });
+    return unsub;
+  }, []);
+
+  return (
+    <MagicNotificationToast
+      item={item}
+      visible={Boolean(item)}
+      onDismiss={() => setItem(null)}
+    />
+  );
+};
+
 const styles = StyleSheet.create({
   toastWrapper: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 52 : 36,
     left: 16,
     right: 16,
-    zIndex: 9999,
+    zIndex: 99999,
+    elevation: 24,
     alignItems: 'center',
   },
   card: {

@@ -231,7 +231,7 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
                       item.isPinned && styles.groupCardPinned,
                     ]}
                     onPress={() => navigation.navigate('GroupWorkspace', { groupId: item.id })}
-                    activeOpacity={0.7}
+                    activeOpacity={1}
                   >
                     <View style={[styles.iconCircle, isDarkMode && styles.iconCircleDark]}>
                       <Text style={styles.icon}>{icon}</Text>

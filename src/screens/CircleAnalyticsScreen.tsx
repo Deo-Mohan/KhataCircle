@@ -39,6 +39,7 @@ import { EmptyGraphIllustration } from '../components/EmptyGraphIllustration';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { WhatsAppLogoIcon, TelegramLogoIcon, ShareNetworkIcon } from '../components/svg/LedgerIcons';
 import { ShareCircleStatementModal } from '../components/ShareCircleStatementModal';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
 
 const CHART_PALETTE = [
   '#4F46E5', // Indigo
@@ -347,9 +348,17 @@ export const CircleAnalyticsScreen: React.FC = () => {
           <Text style={[styles.metricVal, { color: colors.inkPrimary }]}>
             {analytics?.largestExpense ? formatCurrency(analytics.largestExpense.amount) : formatCurrency(0)}
           </Text>
-          <Text style={[styles.metricSub, { color: colors.inkSecondary }]} numberOfLines={1}>
-            {analytics?.largestExpense?.description || 'No expenses yet'}
-          </Text>
+          {(() => {
+            const largestMeta = extractTransactionMetaFromNote(analytics?.largestExpense?.description);
+            return (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                {largestMeta.paymentApp ? <PaymentAppIcon id={largestMeta.paymentApp} size={14} /> : null}
+                <Text style={[styles.metricSub, { color: colors.inkSecondary, marginTop: 0, flex: 1 }]} numberOfLines={1}>
+                  {largestMeta.cleanText || analytics?.largestExpense?.description || 'No expenses yet'}
+                </Text>
+              </View>
+            );
+          })()}
         </View>
       </View>
 

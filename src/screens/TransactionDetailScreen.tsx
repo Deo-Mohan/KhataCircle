@@ -28,6 +28,11 @@ import { EditPencilIcon } from '../components/svg/LedgerIcons';
 import { EditHistoryTable } from '../components/EditHistoryTable';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { showUndoSnackbar } from '../components/UndoSnackbar';
+import {
+  PaymentAppIcon,
+  PAYMENT_APP_OPTIONS,
+  extractTransactionMetaFromNote,
+} from '../components/PaymentAppSelector';
 
 type RouteProps = RouteProp<RootStackParamList, 'TransactionDetail'>;
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'TransactionDetail'>;
@@ -180,12 +185,15 @@ export const TransactionDetailScreen: React.FC = () => {
           {isGave ? 'Maine Diye (You Gave)' : 'Maine Liye (You Got)'}
         </Text>
         <Text style={[styles.dateLabel, { color: colors.inkTertiary }]}>
-          {new Date(tx.transactionDate).toLocaleDateString(undefined, {
+          {`${new Date(tx.transactionDate).toLocaleDateString('en-IN', {
             weekday: 'long',
             year: 'numeric',
             month: 'long',
             day: 'numeric',
-          })}
+          })} • ${new Date(tx.transactionDate).toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}`}
         </Text>
 
         {tx.syncStatus === 'pending' && !isOnline && (
@@ -200,12 +208,31 @@ export const TransactionDetailScreen: React.FC = () => {
         <Text style={[styles.sectionTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingSemiBold }]}>
           Details
         </Text>
-        {tx.note && (
-          <View style={styles.detailItem}>
-            <Text style={[styles.detailKey, { color: colors.inkTertiary }]}>Note:</Text>
-            <Text style={[styles.detailVal, { color: colors.inkPrimary }]}>{tx.note}</Text>
-          </View>
-        )}
+        {(() => {
+          const parsedNote = extractTransactionMetaFromNote(tx.note);
+          const payOpt = parsedNote.paymentApp
+            ? PAYMENT_APP_OPTIONS.find((o) => o.id === parsedNote.paymentApp)
+            : null;
+          return (
+            <>
+              {payOpt && (
+                <View style={styles.detailItem}>
+                  <Text style={[styles.detailKey, { color: colors.inkTertiary }]}>Pay Mode:</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                    <PaymentAppIcon id={payOpt.id} size={18} />
+                    <Text style={[styles.detailVal, { color: colors.inkPrimary, flex: 0 }]}>{payOpt.label}</Text>
+                  </View>
+                </View>
+              )}
+              {parsedNote.cleanText ? (
+                <View style={styles.detailItem}>
+                  <Text style={[styles.detailKey, { color: colors.inkTertiary }]}>Note:</Text>
+                  <Text style={[styles.detailVal, { color: colors.inkPrimary }]}>{parsedNote.cleanText}</Text>
+                </View>
+              ) : null}
+            </>
+          );
+        })()}
         {tx.shopBusinessName && (
           <View style={styles.detailItem}>
             <Text style={[styles.detailKey, { color: colors.inkTertiary }]}>Shop:</Text>

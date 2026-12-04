@@ -10,6 +10,7 @@ import { useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from './types';
 import { useApp } from '../context/AppContext';
+import { isAutoLockSuppressed } from '../utils/appLockGuard';
 import { theme } from '../utils/theme';
 
 // Screen Imports
@@ -59,6 +60,9 @@ export const RootNavigator: React.FC = () => {
     const subscription = AppState.addEventListener('change', async (nextState) => {
 
       if (nextState === 'background') {
+        if (isAutoLockSuppressed()) {
+          return;
+        }
         const state = navigation.getState();
         const currentRoute = state?.routes?.[state.routes.length - 1]?.name;
         if (currentRoute !== 'AppLockScreen' && currentRoute !== 'Splash' && backgroundAtRef.current === null) {
@@ -71,7 +75,7 @@ export const RootNavigator: React.FC = () => {
         const elapsedMs = Date.now() - backgroundAtRef.current;
         backgroundAtRef.current = null;
 
-        if (!app) return;
+        if (!app || isAutoLockSuppressed()) return;
         try {
           const [isLockEnabled, timeoutPref] = await Promise.all([
             app.appLock.isAppLockEnabled(),

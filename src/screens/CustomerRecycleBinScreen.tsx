@@ -24,6 +24,7 @@ import { EmptyStateView } from '../components/EmptyStateView';
 import { theme } from '../utils/theme';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
 
 type RouteProps = RouteProp<RootStackParamList, 'CustomerRecycleBin'>;
 
@@ -219,9 +220,18 @@ export const CustomerRecycleBinScreen: React.FC = () => {
                 </View>
               </View>
 
-              {item.note ? (
-                <Text style={[styles.noteText, { color: colors.inkSecondary }]}>"{item.note}"</Text>
-              ) : null}
+              {(() => {
+                const meta = extractTransactionMetaFromNote(item.note);
+                if (!meta.paymentApp && !meta.cleanText) return null;
+                return (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                    {meta.paymentApp ? <PaymentAppIcon id={meta.paymentApp} size={15} /> : null}
+                    {meta.cleanText ? (
+                      <Text style={[styles.noteText, { color: colors.inkSecondary, marginTop: 0 }]}>"{meta.cleanText}"</Text>
+                    ) : null}
+                  </View>
+                );
+              })()}
 
               <View style={[styles.cardActions, { borderTopColor: colors.borderSubtle }]}>
                 <TouchableOpacity

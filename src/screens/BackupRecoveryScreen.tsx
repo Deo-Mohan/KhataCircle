@@ -24,6 +24,7 @@ import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { GoogleLogoIcon } from '../components/svg/LedgerIcons';
+import { runWithoutAutoLock } from '../utils/appLockGuard';
 
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
 
@@ -79,10 +80,12 @@ export const BackupRecoveryScreen: React.FC = () => {
     try {
       const pkg = await app.backupRecoveryService.createBackupPackage();
       const jsonStr = JSON.stringify(pkg, null, 2);
-      await Share.share({
-        title: `KhataCircle-Backup-${pkg.user.shortId || 'Data'}.json`,
-        message: jsonStr,
-      });
+      await runWithoutAutoLock(() =>
+        Share.share({
+          title: `KhataCircle-Backup-${pkg.user.shortId || 'Data'}.json`,
+          message: jsonStr,
+        })
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Export failed';
       Alert.alert('Export Error', msg);

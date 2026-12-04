@@ -3,7 +3,10 @@
  * Wires SafeAreaProvider, NavigationContainer, AppProvider DI Context, and RootNavigator.
  */
 
+import { useRef, type ComponentRef } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { registerRootComponent } from 'expo';
@@ -24,9 +27,12 @@ import {
 import { AppProvider, useApp } from './context/AppContext';
 import { RootNavigator } from './navigation/RootNavigator';
 import { UndoSnackbarHost } from './components/UndoSnackbar';
+import { MagicNotificationHost } from './components/MagicNotification';
+import { ModalBlurOverlayHost } from './components/BlurredModalBackdrop';
 
 function ThemedNavigationApp() {
   const { isDarkMode, colors } = useApp();
+  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   const customDarkTheme = {
     ...DarkTheme,
@@ -53,11 +59,17 @@ function ThemedNavigationApp() {
   };
 
   return (
-    <NavigationContainer theme={isDarkMode ? customDarkTheme : customLightTheme}>
-      <StatusBar style={isDarkMode ? 'light' : 'dark'} />
-      <RootNavigator />
-      <UndoSnackbarHost />
-    </NavigationContainer>
+    <View style={{ flex: 1 }}>
+      <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
+        <NavigationContainer theme={isDarkMode ? customDarkTheme : customLightTheme}>
+          <StatusBar style={isDarkMode ? 'light' : 'dark'} />
+          <RootNavigator />
+          <MagicNotificationHost />
+          <UndoSnackbarHost />
+        </NavigationContainer>
+      </BlurTargetView>
+      <ModalBlurOverlayHost blurTarget={blurTargetRef} />
+    </View>
   );
 }
 

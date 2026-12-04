@@ -15,6 +15,8 @@ interface FastNumpadSheetProps {
   onSave: () => void;
   saveLabel?: string;
   isSubmitting?: boolean;
+  onHideKeypad?: () => void;
+  quickAmounts?: number[];
 }
 
 export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
@@ -23,6 +25,8 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
   onSave,
   saveLabel = 'Save Record',
   isSubmitting = false,
+  onHideKeypad,
+  quickAmounts,
 }) => {
   const { colors } = useApp();
   const insets = useSafeAreaInsets();
@@ -86,29 +90,58 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
         },
       ]}
     >
-      {/* Quick Add Chips (Compact) */}
+      {/* Quick Chips Row (Frequent Amounts or +₹100/+₹500/+₹1,000 + Clear + Hide) */}
       <View style={styles.chipRow}>
-        <TouchableOpacity
-          style={[styles.chip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
-          onPress={() => handleQuickAdd(100)}
-          activeOpacity={0.6}
-        >
-          <Text style={[styles.chipText, { color: colors.inkPrimary }]}>+₹100</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.chip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
-          onPress={() => handleQuickAdd(500)}
-          activeOpacity={0.6}
-        >
-          <Text style={[styles.chipText, { color: colors.inkPrimary }]}>+₹500</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.chip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
-          onPress={() => handleQuickAdd(1000)}
-          activeOpacity={0.6}
-        >
-          <Text style={[styles.chipText, { color: colors.inkPrimary }]}>+₹1,000</Text>
-        </TouchableOpacity>
+        {quickAmounts && quickAmounts.length > 0 ? (
+          quickAmounts.slice(0, 3).map((amt) => (
+            <TouchableOpacity
+              key={`qa_${amt}`}
+              style={[
+                styles.chip,
+                { backgroundColor: colors.brandTint, borderColor: `${colors.brandPrimary}45` },
+              ]}
+              onPress={() => onChangeAmount(amt.toString())}
+              activeOpacity={0.6}
+            >
+              <Text style={[styles.chipText, { color: colors.brandPrimary }]} numberOfLines={1}>
+                ₹{amt.toLocaleString('en-IN')}
+              </Text>
+            </TouchableOpacity>
+          ))
+        ) : (
+          <>
+            <TouchableOpacity
+              style={[
+                styles.chip,
+                { backgroundColor: colors.brandTint, borderColor: `${colors.brandPrimary}45` },
+              ]}
+              onPress={() => handleQuickAdd(100)}
+              activeOpacity={0.6}
+            >
+              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+₹100</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.chip,
+                { backgroundColor: colors.brandTint, borderColor: `${colors.brandPrimary}45` },
+              ]}
+              onPress={() => handleQuickAdd(500)}
+              activeOpacity={0.6}
+            >
+              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+₹500</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.chip,
+                { backgroundColor: colors.brandTint, borderColor: `${colors.brandPrimary}45` },
+              ]}
+              onPress={() => handleQuickAdd(1000)}
+              activeOpacity={0.6}
+            >
+              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+₹1,000</Text>
+            </TouchableOpacity>
+          </>
+        )}
         <TouchableOpacity
           style={[styles.chip, { backgroundColor: colors.liabilityBg, borderColor: colors.borderSubtle }]}
           onPress={() => onChangeAmount('0')}
@@ -116,32 +149,56 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
         >
           <Text style={[styles.chipText, { color: colors.liabilityPrimary }]}>Clear</Text>
         </TouchableOpacity>
+        {onHideKeypad ? (
+          <TouchableOpacity
+            style={[
+              styles.chip,
+              {
+                flex: 0,
+                paddingHorizontal: 12,
+                backgroundColor: colors.brandTint,
+                borderColor: `${colors.brandPrimary}45`,
+              },
+            ]}
+            onPress={onHideKeypad}
+            activeOpacity={0.6}
+            accessibilityLabel="Hide keypad"
+          >
+            <Text style={[styles.chipText, { color: colors.brandPrimary, fontSize: 15 }]}>▾</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Compact 3x4 Number Grid */}
       <View style={styles.grid}>
         {numpadRows.map((row, rIdx) => (
           <View key={rIdx} style={styles.row}>
-            {row.map((btn) => (
-              <TouchableOpacity
-                key={btn}
-                style={[
-                  styles.button,
-                  { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
-                ]}
-                onPress={() => (btn === '⌫' ? handleBackspace() : handleDigit(btn))}
-                activeOpacity={0.5}
-              >
-                <Text
+            {row.map((btn) => {
+              const isBackspace = btn === '⌫';
+              return (
+                <TouchableOpacity
+                  key={btn}
                   style={[
-                    styles.buttonText,
-                    { color: btn === '⌫' ? colors.inkSecondary : colors.inkPrimary },
+                    styles.button,
+                    {
+                      backgroundColor: isBackspace ? colors.liabilityBg : colors.surface2,
+                      borderColor: isBackspace ? `${colors.liabilityPrimary}35` : colors.borderSubtle,
+                    },
                   ]}
+                  onPress={() => (isBackspace ? handleBackspace() : handleDigit(btn))}
+                  activeOpacity={0.5}
                 >
-                  {btn}
-                </Text>
-              </TouchableOpacity>
-            ))}
+                  <Text
+                    style={[
+                      styles.buttonText,
+                      { color: isBackspace ? colors.liabilityPrimary : colors.inkPrimary },
+                    ]}
+                  >
+                    {btn}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         ))}
       </View>

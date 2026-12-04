@@ -18,6 +18,7 @@ import {
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import { runWithoutAutoLock } from '../utils/appLockGuard';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { GroupMember, SplitType } from '../types/index';
@@ -27,11 +28,18 @@ import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { CalendarPicker } from '../components/CalendarPicker';
+import { TimePickerModal } from '../components/TimePickerModal';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { dataEventHub } from '../core/DataEventHub';
 import { FrequentNoteSuggestions } from '../components/FrequentNoteSuggestions';
 import { FrequentAmountSuggestions } from '../components/FrequentAmountSuggestions';
 import { FrequentNoteSuggestion, FrequentAmountSuggestion } from '../services/NoteSuggestionService';
+import {
+  PaymentAppSelector,
+  PaymentAppId,
+  extractTransactionMetaFromNote,
+  applyTransactionMetaToNote,
+} from '../components/PaymentAppSelector';
 
 type RouteProps = RouteProp<RootStackParamList, 'AddGroupExpense'>;
 
@@ -57,6 +65,8 @@ export const GroupExpenseScreen: React.FC = () => {
   const [payerId, setPayerId] = useState<string>('');
   const [shopName, setShopName] = useState('');
   const [locationAddress, setLocationAddress] = useState('');
+  const [category, setCategory] = useState<string>('Other');
+  const [paymentApp, setPaymentApp] = useState<PaymentAppId | null>(null);
   const [splitType, setSplitType] = useState<SplitType>('equal');
 
   // Participants selection (all selected by default)
@@ -79,6 +89,7 @@ export const GroupExpenseScreen: React.FC = () => {
 
   // Date picker toggle & attachments
   const [showCalendar, setShowCalendar] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [deletedAttachmentIds, setDeletedAttachmentIds] = useState<string[]>([]);
   const [hadInitialAttachments, setHadInitialAttachments] = useState(false);
@@ -103,11 +114,13 @@ export const GroupExpenseScreen: React.FC = () => {
       return;
     }
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.8,
-      });
+      const res = await runWithoutAutoLock(() =>
+        ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          allowsEditing: false,
+          quality: 0.8,
+        })
+      );
       if (!res.canceled && res.assets && res.assets[0]) {
         const asset = res.assets[0];
         setAttachments((prev) => [
@@ -131,10 +144,12 @@ export const GroupExpenseScreen: React.FC = () => {
       return;
     }
     try {
-      const res = await DocumentPicker.getDocumentAsync({
-        type: 'application/pdf',
-        copyToCacheDirectory: true,
-      });
+      const res = await runWithoutAutoLock(() =>
+        DocumentPicker.getDocumentAsync({
+          type: 'application/pdf',
+          copyToCacheDirectory: true,
+        })
+      );
       if (!res.canceled && res.assets && res.assets[0]) {
         const asset = res.assets[0];
         setAttachments((prev) => [
@@ -178,11 +193,14 @@ export const GroupExpenseScreen: React.FC = () => {
           const existingData = await app.expenseRepo.getExpenseById(editExpenseId);
           if (existingData) {
             setTotalAmountStr(existingData.expense.totalAmount.toString());
-            setDescription(existingData.expense.description);
+            const parsedDesc = extractTransactionMetaFromNote(existingData.expense.description);
+            setPaymentApp(parsedDesc.paymentApp);
+            setDescription(parsedDesc.cleanText);
             setExpenseDate(new Date(existingData.expense.expenseDate));
             setPayerId(existingData.expense.payerProfileId);
             setShopName(existingData.expense.shopBusinessName || '');
             setLocationAddress(existingData.expense.locationAddress || '');
+            setCategory(existingData.expense.category || 'Other');
             setSplitType(existingData.expense.splitType);
 
             const partIds = new Set(existingData.participants.map((p) => p.profileId));
@@ -484,16 +502,19 @@ export const GroupExpenseScreen: React.FC = () => {
         isManualOverride: splitType !== 'equal',
       }));
 
+      const finalDescription = applyTransactionMetaToNote(description, paymentApp, null);
+
       if (isEditMode && editExpenseId) {
         // Did user delete any attached bill or receipt?
         const billsDeleted = hadInitialAttachments && (deletedAttachmentIds.length > 0 || attachments.length === 0);
 
         await app.expenseRepo.updateExpense(editExpenseId, {
           totalAmount: effectiveTotalAmount,
-          description: description.trim(),
+          description: finalDescription,
           expenseDate: expenseDate.toISOString(),
           payerProfileId: payerId,
           shopBusinessName: shopName.trim() || undefined,
+          category,
           participantProfileIds: splitResult.result.participants.map((p) => p.profileId),
           participantsWithShares: participantShares,
           billsDeleted,
@@ -525,10 +546,11 @@ export const GroupExpenseScreen: React.FC = () => {
           cycleId,
           payerProfileId: payerId,
           totalAmount: effectiveTotalAmount,
-          description: description.trim(),
+          description: finalDescription,
           expenseDate: expenseDate.toISOString(),
           shopBusinessName: shopName.trim() || undefined,
           locationAddress: locationAddress.trim() || undefined,
+          category,
           splitType,
           participantsWithShares: participantShares,
         });
@@ -655,6 +677,53 @@ export const GroupExpenseScreen: React.FC = () => {
         )}
       </View>
 
+      {/* Expense Category Selector */}
+      <View style={styles.inputGroup}>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Category</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+          {[
+            { key: 'Food', icon: '🍔' },
+            { key: 'Travel', icon: '🚕' },
+            { key: 'Stay', icon: '🏨' },
+            { key: 'Shopping', icon: '🛍️' },
+            { key: 'Utilities', icon: '💡' },
+            { key: 'Entertainment', icon: '🎬' },
+            { key: 'Other', icon: '✨' },
+          ].map((cat) => {
+            const active = category === cat.key;
+            return (
+              <TouchableOpacity
+                key={cat.key}
+                onPress={() => setCategory(cat.key)}
+                activeOpacity={0.75}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 20,
+                  borderWidth: 1,
+                  backgroundColor: active ? colors.brandTint : colors.surface1,
+                  borderColor: active ? colors.brandPrimary : colors.borderSubtle,
+                }}
+              >
+                <Text style={{ fontSize: 13 }}>{cat.icon}</Text>
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: active ? '700' : '600',
+                    color: active ? colors.brandPrimary : colors.inkSecondary,
+                  }}
+                >
+                  {cat.key}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
       {/* Expense Date Selector (Collapsible Calendar) */}
       <View style={styles.inputGroup}>
         <View style={styles.cardHeaderRow}>
@@ -669,16 +738,27 @@ export const GroupExpenseScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Compact Clickable Date Bar */}
-        <TouchableOpacity
-          style={[styles.dateBarRow, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}
-          onPress={() => setShowCalendar((prev) => !prev)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.dateBarLeft}>
-            <Text style={styles.dateBarCalendarIcon}>📅</Text>
-            <View>
-              <Text style={[styles.dateBarValueText, { color: colors.inkPrimary }]}>
+        {/* Compact Date & Time Row */}
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+          <TouchableOpacity
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              backgroundColor: colors.surface1,
+              borderColor: colors.borderSubtle,
+              borderWidth: 1,
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+            }}
+            onPress={() => setShowCalendar((prev) => !prev)}
+            activeOpacity={0.7}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <Text style={{ fontSize: 15 }}>📅</Text>
+              <Text style={[styles.dateBarValueText, { color: colors.inkPrimary }]} numberOfLines={1}>
                 {expenseDate.toLocaleDateString('en-IN', {
                   weekday: 'short',
                   day: 'numeric',
@@ -686,21 +766,38 @@ export const GroupExpenseScreen: React.FC = () => {
                   year: 'numeric',
                 })}
               </Text>
-              <Text style={[styles.dateBarHintText, { color: colors.inkSecondary }]}>
-                {expenseDate.toDateString() === new Date().toDateString()
-                  ? 'Today'
-                  : (() => {
-                      const y = new Date();
-                      y.setDate(y.getDate() - 1);
-                      return expenseDate.toDateString() === y.toDateString()
-                        ? 'Yesterday'
-                        : 'Custom Date';
-                    })()} • Tap to {showCalendar ? 'hide' : 'open calendar'}
-              </Text>
             </View>
-          </View>
-          <Text style={[styles.dateBarChevron, { color: colors.inkTertiary }]}>{showCalendar ? '▴' : '▾'}</Text>
-        </TouchableOpacity>
+            <Text style={[styles.dateBarChevron, { color: colors.inkTertiary }]}>{showCalendar ? '▴' : '▾'}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              backgroundColor: colors.surface1,
+              borderColor: colors.borderSubtle,
+              borderWidth: 1,
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+            }}
+            onPress={() => setShowTimePicker(true)}
+            activeOpacity={0.7}
+          >
+            <Text style={{ fontSize: 14 }}>🕒</Text>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.inkPrimary }}>
+              {expenseDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <TimePickerModal
+          visible={showTimePicker}
+          value={expenseDate}
+          onConfirm={setExpenseDate}
+          onClose={() => setShowTimePicker(false)}
+        />
 
         {/* Quick Preset Chips */}
         <View style={styles.dateChipsRow}>
@@ -833,6 +930,13 @@ export const GroupExpenseScreen: React.FC = () => {
           })}
         </ScrollView>
       </View>
+
+      {/* Payment App / Method Selector */}
+      <PaymentAppSelector
+        selectedApp={paymentApp}
+        onSelect={setPaymentApp}
+        label="Paid Via App (Optional)"
+      />
 
       {/* Shop & Location */}
       <View style={styles.rowTwoCols}>

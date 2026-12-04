@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useApp } from '../context/AppContext';
+import { BlurredModalBackdrop } from './BlurredModalBackdrop';
 
 export interface PinPromptModalProps {
   visible: boolean;
@@ -108,7 +109,8 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { backgroundColor: 'transparent' }]}>
+        <BlurredModalBackdrop />
         <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <Text style={[styles.title, { color: colors.inkPrimary }]}>{title}</Text>
           <Text style={[styles.subtitle, { color: colors.inkSecondary }]}>{subtitle}</Text>

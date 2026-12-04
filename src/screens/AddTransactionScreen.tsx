@@ -11,7 +11,7 @@
  *    and tracks previous 2 edits in audit history.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -22,22 +22,30 @@ import {
   ScrollView,
   Keyboard,
   Platform,
+  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import { runWithoutAutoLock } from '../utils/appLockGuard';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { Customer, TransactionType } from '../types/index';
 import { FastNumpadSheet } from '../components/FastNumpadSheet';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
+import { TimePickerModal } from '../components/TimePickerModal';
+import {
+  PaymentAppSelector,
+  PaymentAppId,
+  extractTransactionMetaFromNote,
+  applyTransactionMetaToNote,
+} from '../components/PaymentAppSelector';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { dataEventHub } from '../core/DataEventHub';
 import { FrequentNoteSuggestions } from '../components/FrequentNoteSuggestions';
-import { FrequentAmountSuggestions } from '../components/FrequentAmountSuggestions';
 import { FrequentNoteSuggestion, FrequentAmountSuggestion } from '../services/NoteSuggestionService';
 import { validateAmountInput } from '../utils/validators';
 import { theme } from '../utils/theme';
@@ -76,14 +84,38 @@ export const AddTransactionScreen: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [amountError, setAmountError] = useState<string | null>(null);
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
+  const [showNumpad, setShowNumpad] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const cursorOpacity = useRef(new Animated.Value(1)).current;
+  const tappedAmountRef = useRef(false);
+
+  useEffect(() => {
+    if (!showNumpad) {
+      cursorOpacity.setValue(0);
+      return;
+    }
+    cursorOpacity.setValue(1);
+    const blink = Animated.loop(
+      Animated.sequence([
+        Animated.timing(cursorOpacity, { toValue: 0, duration: 500, useNativeDriver: true }),
+        Animated.timing(cursorOpacity, { toValue: 1, duration: 500, useNativeDriver: true }),
+      ])
+    );
+    blink.start();
+    return () => blink.stop();
+  }, [showNumpad, cursorOpacity]);
   const [noteSuggestions, setNoteSuggestions] = useState<FrequentNoteSuggestion[]>([]);
   const [amountSuggestions, setAmountSuggestions] = useState<FrequentAmountSuggestion[]>([]);
+  const [paymentApp, setPaymentApp] = useState<PaymentAppId | null>(null);
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      () => setKeyboardVisible(true)
+      () => {
+        setKeyboardVisible(true);
+        setShowNumpad(false);
+      }
     );
     const hideSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
@@ -118,7 +150,9 @@ export const AddTransactionScreen: React.FC = () => {
           if (existing) {
             setType(existing.type);
             setAmountStr(existing.amount.toString());
-            setNote(existing.note || '');
+            const parsedNote = extractTransactionMetaFromNote(existing.note);
+            setPaymentApp(parsedNote.paymentApp);
+            setNote(parsedNote.cleanText);
             if (existing.shopBusinessName) setShopName(existing.shopBusinessName);
             const d = new Date(existing.transactionDate);
             setTxDate(d);
@@ -156,11 +190,13 @@ export const AddTransactionScreen: React.FC = () => {
       return;
     }
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.8,
-      });
+      const res = await runWithoutAutoLock(() =>
+        ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          allowsEditing: false,
+          quality: 0.8,
+        })
+      );
 
       if (!res.canceled && res.assets && res.assets.length > 0) {
         const asset = res.assets[0];
@@ -198,10 +234,12 @@ export const AddTransactionScreen: React.FC = () => {
       return;
     }
     try {
-      const res = await DocumentPicker.getDocumentAsync({
-        type: 'application/pdf',
-        copyToCacheDirectory: true,
-      });
+      const res = await runWithoutAutoLock(() =>
+        DocumentPicker.getDocumentAsync({
+          type: 'application/pdf',
+          copyToCacheDirectory: true,
+        })
+      );
 
       if (!res.canceled && res.assets && res.assets.length > 0) {
         const asset = res.assets[0];
@@ -254,6 +292,7 @@ export const AddTransactionScreen: React.FC = () => {
     }
     setAmountError(null);
     const cleanAmount = amountCheck.numericValue;
+    const finalNote = applyTransactionMetaToNote(note, paymentApp, null) || undefined;
 
     setIsSaving(true);
     try {
@@ -263,7 +302,7 @@ export const AddTransactionScreen: React.FC = () => {
           type,
           amount: cleanAmount,
           transactionDate: txDate.toISOString(),
-          note: note.trim() || undefined,
+          note: finalNote,
           shopBusinessName: shopName.trim() || undefined,
         });
 
@@ -291,7 +330,7 @@ export const AddTransactionScreen: React.FC = () => {
           type,
           amount: cleanAmount,
           transactionDate: txDate.toISOString(),
-          note: note.trim() || undefined,
+          note: finalNote,
           shopBusinessName: shopName.trim() || undefined,
         });
 
@@ -342,6 +381,15 @@ export const AddTransactionScreen: React.FC = () => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        onTouchStart={() => {
+          if (showNumpad && !tappedAmountRef.current) {
+            setShowNumpad(false);
+          }
+          tappedAmountRef.current = false;
+        }}
+        onScrollBeginDrag={() => {
+          if (showNumpad) setShowNumpad(false);
+        }}
       >
         {/* Header mode label */}
         {isEditMode && (
@@ -426,7 +474,25 @@ export const AddTransactionScreen: React.FC = () => {
               {customer?.name || 'Customer'}
             </Text>
 
-            <View style={styles.amountBox}>
+            <TouchableOpacity
+              style={[
+                styles.amountBox,
+                showNumpad && {
+                  borderBottomWidth: 2,
+                  borderBottomColor: isGave ? '#EF4444' : '#10B981',
+                  paddingBottom: 4,
+                },
+              ]}
+              activeOpacity={0.75}
+              onPressIn={() => {
+                tappedAmountRef.current = true;
+              }}
+              onPress={() => {
+                tappedAmountRef.current = false;
+                Keyboard.dismiss();
+                setShowNumpad(true);
+              }}
+            >
               <Text
                 style={[
                   styles.currencySymbol,
@@ -447,25 +513,36 @@ export const AddTransactionScreen: React.FC = () => {
               >
                 {amountStr}
               </Text>
-            </View>
+              {showNumpad ? (
+                <Animated.View
+                  style={{
+                    width: 2.5,
+                    height: 34,
+                    borderRadius: 2,
+                    marginLeft: 4,
+                    backgroundColor: isGave ? '#EF4444' : '#10B981',
+                    opacity: cursorOpacity,
+                  }}
+                />
+              ) : null}
+            </TouchableOpacity>
+            {!showNumpad && parsedAmount <= 0 ? (
+              <Text style={{ fontSize: 11.5, color: colors.inkTertiary, marginTop: 2 }}>
+                Tap amount above to enter ₹
+              </Text>
+            ) : null}
             {amountError ? (
               <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginTop: 6 }}>
                 {amountError}
               </Text>
             ) : null}
-            <FrequentAmountSuggestions
-              suggestions={amountSuggestions}
-              currentAmountStr={amountStr}
-              onSelect={(amt) => setAmountStr(String(amt))}
-              centered
-            />
           </View>
         </View>
 
-        {/* 3. Transaction Date Selector with Collapsible Calendar */}
+        {/* 3. Transaction Date & Time Selector */}
         <View style={[styles.inputCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={[styles.inputLabel, { color: colors.inkTertiary }]}>TRANSACTION DATE</Text>
+          <View style={[styles.cardHeaderRow, { marginBottom: 10 }]}>
+            <Text style={[styles.inputLabel, { color: colors.inkTertiary }]}>DATE &amp; TIME</Text>
             <Text style={[styles.toggleCalendarLink, { color: colors.brandPrimary }]}>
               {txDate.toDateString() === new Date().toDateString()
                 ? 'Today'
@@ -477,18 +554,27 @@ export const AddTransactionScreen: React.FC = () => {
             </Text>
           </View>
 
-          {/* Compact Clickable Date Bar */}
-          <TouchableOpacity
-            style={[styles.dateBarRow, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
-            onPress={() => setShowCalendar((prev) => !prev)}
-            activeOpacity={0.7}
-          >
-            <View style={styles.dateBarLeft}>
-              <View style={[styles.dateIconBadge, { backgroundColor: colors.brandTint }]}>
-                <Text style={styles.dateBarCalendarIcon}>📅</Text>
-              </View>
-              <View>
-                <Text style={[styles.dateBarValueText, { color: colors.inkPrimary }]}>
+          {/* Compact Date & Time Row */}
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 12 }}>
+            <TouchableOpacity
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: colors.surface2,
+                borderColor: colors.borderSubtle,
+                borderWidth: 1,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+              }}
+              onPress={() => setShowCalendar((prev) => !prev)}
+              activeOpacity={0.7}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <Text style={{ fontSize: 15 }}>📅</Text>
+                <Text style={[styles.dateBarValueText, { color: colors.inkPrimary }]} numberOfLines={1}>
                   {txDate.toLocaleDateString('en-IN', {
                     weekday: 'short',
                     day: 'numeric',
@@ -496,13 +582,33 @@ export const AddTransactionScreen: React.FC = () => {
                     year: 'numeric',
                   })}
                 </Text>
-                <Text style={[styles.dateBarHintText, { color: colors.inkSecondary }]}>
-                  {showCalendar ? 'Tap to hide calendar' : 'Tap to change date'}
-                </Text>
               </View>
-            </View>
-            <Text style={[styles.dateBarChevron, { color: colors.brandPrimary }]}>{showCalendar ? '▴' : '▾'}</Text>
-          </TouchableOpacity>
+              <Text style={[styles.dateBarChevron, { color: colors.brandPrimary }]}>
+                {showCalendar ? '▴' : '▾'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: colors.surface2,
+                borderColor: colors.borderSubtle,
+                borderWidth: 1,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+              }}
+              onPress={() => setShowTimePicker(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={{ fontSize: 14 }}>🕒</Text>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.inkPrimary }}>
+                {txDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Quick Preset Chips */}
           <View style={styles.dateChipsRow}>
@@ -617,6 +723,15 @@ export const AddTransactionScreen: React.FC = () => {
             suggestions={noteSuggestions}
             currentValue={note}
             onSelect={(suggested) => setNote(suggested)}
+          />
+        </View>
+
+        {/* Payment App / Method Selector */}
+        <View style={[styles.inputCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <PaymentAppSelector
+            selectedApp={paymentApp}
+            onSelect={setPaymentApp}
+            label={type === 'gave' ? 'PAID VIA (OPTIONAL)' : 'RECEIVED VIA (OPTIONAL)'}
           />
         </View>
 
@@ -757,11 +872,13 @@ export const AddTransactionScreen: React.FC = () => {
             </Text>
           </TouchableOpacity>
         </View>
-      ) : (
+      ) : showNumpad ? (
         <FastNumpadSheet
           amountString={amountStr}
           onChangeAmount={setAmountStr}
           onSave={handleSave}
+          onHideKeypad={() => setShowNumpad(false)}
+          quickAmounts={amountSuggestions.map((s) => s.amount)}
           saveLabel={
             isEditMode
               ? 'UPDATE TRANSACTION RECORD'
@@ -771,6 +888,41 @@ export const AddTransactionScreen: React.FC = () => {
           }
           isSubmitting={isSaving}
         />
+      ) : (
+        <View
+          style={{
+            paddingHorizontal: 16,
+            paddingTop: 10,
+            paddingBottom: Math.max(bottomInset, 12) + 4,
+            backgroundColor: colors.surface1,
+            borderTopWidth: 1,
+            borderTopColor: colors.borderSubtle,
+          }}
+        >
+          <TouchableOpacity
+            style={{
+              backgroundColor: parsedAmount <= 0 || isSaving ? colors.borderSubtle : colors.brandPrimary,
+              borderRadius: 14,
+              paddingVertical: 14,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: parsedAmount <= 0 || isSaving ? 0.6 : 1,
+            }}
+            disabled={parsedAmount <= 0 || isSaving}
+            onPress={handleSave}
+            activeOpacity={0.85}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 14.5, fontWeight: '800', letterSpacing: 0.4 }}>
+              {isSaving
+                ? 'SAVING...'
+                : isEditMode
+                ? 'UPDATE TRANSACTION RECORD'
+                : isGave
+                ? 'SAVE GAVE RECORD'
+                : 'SAVE RECEIVED RECORD'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       )}
 
       {/* Attachment Preview Modal */}
@@ -778,6 +930,14 @@ export const AddTransactionScreen: React.FC = () => {
         visible={previewAttachment !== null}
         attachment={previewAttachment}
         onClose={() => setPreviewAttachment(null)}
+      />
+
+      {/* Optional Time Picker Modal */}
+      <TimePickerModal
+        visible={showTimePicker}
+        value={txDate}
+        onConfirm={setTxDate}
+        onClose={() => setShowTimePicker(false)}
       />
     </View>
   );

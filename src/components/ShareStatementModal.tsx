@@ -36,6 +36,7 @@ import { ExportService } from '../services/ExportService';
 import { formatCurrency } from '../utils/money';
 import { WhatsAppLogoIcon, TelegramLogoIcon, ShareNetworkIcon } from './svg/LedgerIcons';
 import { useApp } from '../context/AppContext';
+import { BlurredModalBackdrop } from './BlurredModalBackdrop';
 
 export type ExportFileFormat = 'pdf' | 'csv' | 'xml';
 
@@ -229,7 +230,8 @@ export const ShareStatementModal: React.FC<ShareStatementModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { backgroundColor: 'transparent' }]}>
+        <BlurredModalBackdrop />
         <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>

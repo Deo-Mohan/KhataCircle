@@ -20,6 +20,7 @@ import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
 
 type RouteProps = RouteProp<RootStackParamList, 'HistoricalReport'>;
 
@@ -123,7 +124,17 @@ export const HistoricalReportScreen: React.FC = () => {
           ]}
         >
           <View style={styles.expenseInfo}>
-            <Text style={[styles.expDesc, { color: colors.inkPrimary }]}>{exp.description}</Text>
+            {(() => {
+              const descMeta = extractTransactionMetaFromNote(exp.description);
+              return (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {descMeta.paymentApp ? <PaymentAppIcon id={descMeta.paymentApp} size={15} /> : null}
+                  <Text style={[styles.expDesc, { color: colors.inkPrimary, flex: 1 }]}>
+                    {descMeta.cleanText || exp.description}
+                  </Text>
+                </View>
+              );
+            })()}
             <Text style={[styles.expMeta, { color: colors.inkSecondary }]}>
               {formatSafeDate(exp.expenseDate, 'Recorded')} • {exp.splitType} split
             </Text>

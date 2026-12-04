@@ -45,6 +45,39 @@ const FEATURES: FeatureItem[] = [
       'Tap + Add New Customer → open their ledger → use You Gave ₹ or You Got ₹. Tap any row to view full details, edit history, or attachments.',
   },
   {
+    id: 'fast-numpad',
+    category: 'personal',
+    emoji: '⌨️',
+    title: 'Fast Numpad & Smart Frequent Amounts',
+    tag: 'Speed Entry',
+    summary:
+      'Enter amounts in seconds with a custom numpad featuring +₹100, +₹500, +₹1,000 quick chips and your own frequently used amounts for that customer. Tap outside or use the ▾ button to dismiss anytime.',
+    howToUse:
+      'Tap the ₹ amount box when adding or editing an entry to open the Fast Numpad, or tap any suggested amount chip.',
+  },
+  {
+    id: 'payment-app-icons',
+    category: 'personal',
+    emoji: '🪙',
+    title: 'Payment Mode Icons (Cash, GPay, PhonePe & More)',
+    tag: 'Visual Pay Modes',
+    summary:
+      'Tag transactions and group expenses with the payment method used — Cash, GPay, PhonePe, Paytm, BHIM, CRED, Amazon Pay, or Bank / Card. Crisp icons appear across ledgers, details, edit history, analytics, and recycle bins.',
+    howToUse:
+      'Pick a payment app pill under Paid Via / Received Via when adding or editing an entry.',
+  },
+  {
+    id: 'custom-date-time',
+    category: 'personal',
+    emoji: '🕒',
+    title: 'Exact Date & Time Picker',
+    tag: 'Precise Timestamps',
+    summary:
+      'Record backdated entries with exact hours and minutes (AM/PM) so your chronological ledger and edit history stay 100% accurate.',
+    howToUse:
+      'Tap the Date or Time pill on the Add/Edit Transaction screen to pick a date or type/adjust the exact hour and minute.',
+  },
+  {
     id: 'settle-full-balance',
     category: 'personal',
     emoji: '✅',
@@ -210,6 +243,17 @@ const FEATURES: FeatureItem[] = [
       'Select this in Settings → Group Settlement Engine when you want strict bill-by-bill reimbursement.',
   },
   {
+    id: 'themes-glass-blur',
+    category: 'privacy',
+    emoji: '🎨',
+    title: '3 Themes (Light, Walnut & Dark) + Frosted Blur',
+    tag: 'Personalization',
+    summary:
+      'Switch between Crisp Light, Warm Walnut & Linen, and High-Contrast Dark Mode across every screen, modal, and edit history table — paired with native frosted-glass backdrop blur.',
+    howToUse:
+      'Open Settings → Appearance to switch themes anytime.',
+  },
+  {
     id: 'privacy-mode',
     category: 'privacy',
     emoji: '👁️',
@@ -344,24 +388,46 @@ export const FeaturesGuideScreen: React.FC = () => {
           </Text>
           <HandDrawnUnderline width={210} height={8} style={{ marginTop: 1, marginBottom: 6 }} />
           <Text style={[styles.heroSub, { color: colors.inkSecondary }]}>
-            Simple, plain-language guide to personal ledgers, all 5 group settlement engines, offline mode, privacy gestures, and sharing.
+            Simple, plain-language guide to personal ledgers, fast numpad &amp; payment icons, all 5 group settlement engines, themes, offline mode, and sharing.
           </Text>
 
           {/* Search Input */}
-          <TextInput
-            style={[
-              styles.searchInput,
-              {
-                backgroundColor: colors.surface2,
-                borderColor: colors.borderSubtle,
-                color: colors.inkPrimary,
-              },
-            ]}
-            placeholder="Search features (e.g. swipe, pool, offline, pdf)..."
-            placeholderTextColor={colors.inkTertiary}
-            value={query}
-            onChangeText={setQuery}
-          />
+          <View style={{ position: 'relative', justifyContent: 'center' }}>
+            <TextInput
+              style={[
+                styles.searchInput,
+                {
+                  backgroundColor: colors.surface2,
+                  borderColor: colors.borderSubtle,
+                  color: colors.inkPrimary,
+                  paddingRight: query ? 38 : 14,
+                },
+              ]}
+              placeholder="Search features (e.g. gpay, numpad, swipe, pool, offline)..."
+              placeholderTextColor={colors.inkTertiary}
+              value={query}
+              onChangeText={setQuery}
+            />
+            {query.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setQuery('')}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: 10,
+                  width: 26,
+                  height: 26,
+                  borderRadius: 13,
+                  backgroundColor: colors.surface1,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.inkSecondary }}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
           {/* Category Filter Chips */}
           <ScrollView

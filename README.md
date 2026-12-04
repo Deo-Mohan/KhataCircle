@@ -89,14 +89,18 @@ flowchart LR
 
 ### Personal Khata & Group Workflows
 - **You Gave ₹ / You Got ₹** tracking with automatic running balances.
-- **Edit History (`Edited ℹ️`)** audit trail showing previous amounts, notes, and timestamps on modified transactions and group expenses.
+- **Fast Numpad & Frequent Amounts:** Custom calculator keypad with `+₹100`, `+₹500`, `+₹1,000` chips, learned frequent amounts, `▾` hide button, and tap-outside dismissal.
+- **Payment Mode Icons:** Tag entries with **Cash, GPay, PhonePe, Paytm, BHIM, CRED, Amazon Pay, or Bank / Card** — rendered as crisp icons across ledgers, analytics, edit history, and recycle bins.
+- **Exact Date & Time Picker:** Adjust entry date, hour, minute, and AM/PM with full timestamp visibility in details and edit history.
+- **Edit History (`Edited ℹ️`)** audit trail showing theme-aware NOW vs PREV comparison tables with previous amounts, notes, payment icons, and timestamps.
 - **Recurring Bills (`🔁`):** Automate repeating group bills (rent, Wi-Fi, utilities) on weekly, monthly, or yearly schedules.
 - **1-Tap Settle Full Balance** button to pre-fill `"Full Settlement"` in one tap.
 - **Calculated Till Checkpoint (`⚡`)** to mark verified balance milestones and filter newer entries.
-- **Customer Receipt & Bill Photo Gallery** (`🖼️ Bills`) to browse all attached receipt images and PDFs.
+- **Customer Receipt & Bill Photo Gallery** (`🖼️ Bills`) to browse all attached receipt images and PDFs with dates and payment icons.
 - **Bidirectional Swipe Actions:** Swipe right on transactions to **Edit** or **Calc**; swipe left to move to **Bin**.
 - **Pinning & Recycle Bin:** Pin up to 3 customers/groups at the top; restore deleted entries anytime.
 - **QR Code & Circle Invite Codes:** Share a short Circle Code or QR so members can join from their own device.
+- **3 Themes + Frosted Glass Blur:** Crisp **Light**, warm **Walnut & Linen**, and **Dark** themes with native frosted-glass modal backdrop blur.
 
 ### Privacy, Security & Exports
 | Feature | Details |

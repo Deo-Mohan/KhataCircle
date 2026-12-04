@@ -15,6 +15,7 @@ import {
   Platform,
 } from 'react-native';
 import { useApp } from '../context/AppContext';
+import { BlurredModalBackdrop } from './BlurredModalBackdrop';
 
 interface ConfirmDeleteWithPinModalProps {
   visible: boolean;
@@ -97,7 +98,8 @@ export const ConfirmDeleteWithPinModal: React.FC<ConfirmDeleteWithPinModalProps>
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { backgroundColor: 'transparent' }]}>
+        <BlurredModalBackdrop />
         <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
           {/* Header Warning Icon */}
           <View style={[styles.iconCircle, { backgroundColor: colors.liabilityBg }]}>

@@ -32,12 +32,15 @@ import { RootStackParamList } from '../navigation/types';
 import { useCustomerLedger } from '../hooks/useCustomerLedger';
 import { formatCurrency, formatPersonalBalance } from '../utils/money';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
 import { PrivacyAmount } from '../components/PrivacyAmount';
 import { EmptyStateView } from '../components/EmptyStateView';
 import { BankCapitalAnimation } from '../components/BankCapitalAnimation';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 import { ArrowGaveIcon, ArrowReceivedIcon, ShareNetworkIcon, EditPencilIcon, WhatsAppBubbleIcon, TrashActionIcon } from '../components/svg/LedgerIcons';
+import Svg, { Path as SvgPath } from 'react-native-svg';
 import { BidirectionalSwipeRow } from '../components/BidirectionalSwipeRow';
 import { useApp } from '../context/AppContext';
 import { UpiQrModal } from '../components/UpiQrModal';
@@ -48,8 +51,6 @@ import { WavyTicketEdge } from '../components/svg/WavyTicketEdge';
 import { EditHistoryTable } from '../components/EditHistoryTable';
 import { PersonalTransaction, TransactionEdit, Attachment } from '../types/index';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
-import { MagicNotificationToast, MagicNotificationItem } from '../components/MagicNotification';
-import { dataEventHub } from '../core/DataEventHub';
 import { TransactionFilterModal, FilterState } from '../components/TransactionFilterModal';
 import { ShareStatementModal } from '../components/ShareStatementModal';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
@@ -122,6 +123,9 @@ export const CustomerDetailScreen: React.FC = () => {
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showBillsGallery, setShowBillsGallery] = useState(false);
+  const [billsViewMode, setBillsViewMode] = useState<'grid' | 'list'>('grid');
+  const tableHeaderYRef = React.useRef(0);
+  const [showStickyHeader, setShowStickyHeader] = useState(false);
   const [loadingBills, setLoadingBills] = useState(false);
   const [billItems, setBillItems] = useState<Array<{ attachment: Attachment; tx: PersonalTransaction }>>([]);
   const [previewAttachment, setPreviewAttachment] = useState<PreviewableAttachment | null>(null);
@@ -152,24 +156,6 @@ export const CustomerDetailScreen: React.FC = () => {
   const [editNotes, setEditNotes] = useState('');
   const [editAvatarUrl, setEditAvatarUrl] = useState<string | undefined>(undefined);
   const [isSavingCustomer, setIsSavingCustomer] = useState(false);
-
-  // Magic UI Animated Notification toast
-  const [magicToast, setMagicToast] = useState<MagicNotificationItem | null>(null);
-
-  React.useEffect(() => {
-    const unsub = dataEventHub.on('transaction:added_toast', (payload) => {
-      if (!payload.customerId || payload.customerId === customerId) {
-        setMagicToast({
-          name: payload.name,
-          description: payload.description,
-          icon: payload.icon,
-          color: payload.color,
-          time: payload.time || 'Just now',
-        });
-      }
-    });
-    return unsub;
-  }, [customerId]);
 
   const { customer, transactions, isLoading, isRefreshing, reload } = useCustomerLedger(customerId);
 
@@ -398,27 +384,6 @@ export const CustomerDetailScreen: React.FC = () => {
     }
   };
 
-  const formatDateTime = (isoDate: string) => {
-    try {
-      const d = new Date(isoDate);
-      const day = d.getDate();
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const month = monthNames[d.getMonth()];
-      const year = d.getFullYear().toString().slice(-2);
-
-      let hours = d.getHours();
-      const minutes = d.getMinutes().toString().padStart(2, '0');
-      const ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12;
-      hours = hours ? hours : 12;
-      const formattedHours = hours.toString().padStart(2, '0');
-
-      return `${day} ${month} ${year} • ${formattedHours}:${minutes} ${ampm}`;
-    } catch {
-      return isoDate;
-    }
-  };
-
   if (isLoading && !isRefreshing) {
     return (
       <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 12 }]}>
@@ -445,15 +410,52 @@ export const CustomerDetailScreen: React.FC = () => {
   const isPay = formatted.direction === 'pay';
   const cornerVariant = isReceive ? 'receive' : isPay ? 'pay' : 'neutral';
 
+  const renderThreeColHeaderBar = () => (
+    <View
+      style={[
+        styles.threeColHeader,
+        {
+          backgroundColor: colors.surface1,
+          borderColor: colors.borderSubtle,
+        },
+      ]}
+    >
+      <View style={styles.headerCol1}>
+        <Text style={[styles.headerCol1Text, { color: colors.inkSecondary }]}>ENTRIES</Text>
+      </View>
+      <View style={styles.headerCol2}>
+        <Text style={styles.headerCol2Text}>YOU GAVE</Text>
+        <Text style={[styles.headerSubtext, { color: colors.liabilityPrimary }]}>Aapne Diye</Text>
+      </View>
+      <View style={styles.headerCol3}>
+        <Text style={styles.headerCol3Text}>YOU GOT</Text>
+        <Text style={[styles.headerSubtext, { color: colors.assetPrimary }]}>Aapko Mile</Text>
+      </View>
+    </View>
+  );
+
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       <OfflineBanner />
 
-      <MagicNotificationToast
-        item={magicToast}
-        visible={Boolean(magicToast)}
-        onDismiss={() => setMagicToast(null)}
-      />
+      <View style={{ flex: 1, position: 'relative' }}>
+        {showStickyHeader && (
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              zIndex: 20,
+              paddingHorizontal: 16,
+              paddingTop: 6,
+              paddingBottom: 4,
+              backgroundColor: colors.canvas,
+            }}
+          >
+            {renderThreeColHeaderBar()}
+          </View>
+        )}
 
       <FlatList
         style={styles.flatList}
@@ -467,6 +469,15 @@ export const CustomerDetailScreen: React.FC = () => {
         maxToRenderPerBatch={10}
         windowSize={7}
         removeClippedSubviews={Platform.OS === 'android'}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y;
+          const threshold = Math.max(0, tableHeaderYRef.current - 6);
+          const shouldShow = tableHeaderYRef.current > 0 && y >= threshold;
+          if (shouldShow !== showStickyHeader) {
+            setShowStickyHeader(shouldShow);
+          }
+        }}
         ListHeaderComponent={
           <>
             {/* 1. CUSTOMER IDENTITY HEADER (Tap to Edit, Share on Right) */}
@@ -867,28 +878,13 @@ export const CustomerDetailScreen: React.FC = () => {
             </View>
 
             {/* 3. 3-COLUMN TABLE HEADER ARCHITECTURE */}
-            <View style={styles.tableHeaderSection}>
-              <View
-                style={[
-                  styles.threeColHeader,
-                  {
-                    backgroundColor: colors.surface1,
-                    borderColor: colors.borderSubtle,
-                  },
-                ]}
-              >
-                <View style={styles.headerCol1}>
-                  <Text style={[styles.headerCol1Text, { color: colors.inkSecondary }]}>ENTRIES</Text>
-                </View>
-                <View style={styles.headerCol2}>
-                  <Text style={styles.headerCol2Text}>YOU GAVE</Text>
-                  <Text style={[styles.headerSubtext, { color: colors.liabilityPrimary }]}>Aapne Diye</Text>
-                </View>
-                <View style={styles.headerCol3}>
-                  <Text style={styles.headerCol3Text}>YOU GOT</Text>
-                  <Text style={[styles.headerSubtext, { color: colors.assetPrimary }]}>Aapko Mile</Text>
-                </View>
-              </View>
+            <View
+              style={styles.tableHeaderSection}
+              onLayout={(e) => {
+                tableHeaderYRef.current = e.nativeEvent.layout.y;
+              }}
+            >
+              {renderThreeColHeaderBar()}
 
               {/* Active Filter Indicator Banner */}
               {isFilterOrSortActive && (
@@ -1097,15 +1093,29 @@ export const CustomerDetailScreen: React.FC = () => {
 
                   {/* Column 1: Transaction Details (~48% width) */}
                   <View style={[styles.cardCol1, isGave && styles.cardCol1WithLeftWave]}>
-                    <Text
-                      style={[
-                        styles.entryDateTimeText,
-                        { color: colors.inkSecondary },
-                        isCalculated && !isDarkMode && styles.entryDateTimeTextCalculated,
-                      ]}
-                    >
-                      {formatDateTime(item.transactionDate)}
-                    </Text>
+                    {(() => {
+                      const d = new Date(item.transactionDate);
+                      const datePart = d.toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: '2-digit',
+                      });
+                      const timePart = d.toLocaleTimeString('en-IN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      return (
+                        <Text
+                          style={[
+                            styles.entryDateTimeText,
+                            { color: colors.inkSecondary },
+                            isCalculated && !isDarkMode && styles.entryDateTimeTextCalculated,
+                          ]}
+                        >
+                          {`${datePart} • ${timePart}`}
+                        </Text>
+                      );
+                    })()}
 
                     <View style={styles.runningBalRow}>
                       <View
@@ -1166,6 +1176,15 @@ export const CustomerDetailScreen: React.FC = () => {
                         </PrivacyAmount>
                       </View>
 
+                      {(() => {
+                        const parsedApp = extractTransactionMetaFromNote(item.note).paymentApp;
+                        return parsedApp ? (
+                          <View style={{ marginLeft: 4 }}>
+                            <PaymentAppIcon id={parsedApp} size={17} />
+                          </View>
+                        ) : null;
+                      })()}
+
                       {item.isEdited && (
                         <TouchableOpacity
                           style={styles.editedTag}
@@ -1189,7 +1208,8 @@ export const CustomerDetailScreen: React.FC = () => {
                       ]}
                       numberOfLines={2}
                     >
-                      {item.note || (isGave ? 'Payment Given' : 'Payment Received')}
+                      {extractTransactionMetaFromNote(item.note).cleanText ||
+                        (isGave ? 'Payment Given' : 'Payment Received')}
                     </Text>
 
                     {item.shopBusinessName ? (
@@ -1203,30 +1223,54 @@ export const CustomerDetailScreen: React.FC = () => {
                   <View
                     style={[
                       styles.cardCol2,
-                      isGave
-                        ? { backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.14)' : '#FFF5F5' }
-                        : { backgroundColor: isCalculated ? (isDarkMode ? '#251F12' : '#FFFDF0') : colors.surface1 },
+                      {
+                        backgroundColor: isGave
+                          ? isDarkMode
+                            ? 'rgba(239, 68, 68, 0.22)'
+                            : '#FFE4E6'
+                          : isCalculated
+                          ? isDarkMode
+                            ? '#251F12'
+                            : '#FFFDF0'
+                          : colors.surface1,
+                        overflow: 'hidden',
+                      },
                     ]}
                   >
                     {isGave ? (
-                      <PrivacyAmount
-                        privacyMode={privacyMode}
-                        style={[
-                          styles.amountGaveText,
-                          isDarkMode && { color: colors.liabilityPrimary },
-                          !isDarkMode && isCalculated && styles.amountCalculatedText,
-                        ]}
-                      >
-                        <Text
+                      <>
+                        <Svg
+                          width="100%"
+                          height="100%"
+                          viewBox="0 0 100 100"
+                          preserveAspectRatio="xMidYMid meet"
+                          style={StyleSheet.absoluteFill}
+                          pointerEvents="none"
+                        >
+                          <SvgPath
+                            d="M 0 72 L 42 30 L 24 12 L 94 6 L 88 76 L 70 58 L 28 100 Z"
+                            fill={isCalculated ? (isDarkMode ? '#251F12' : '#FFFDF0') : colors.surface1}
+                          />
+                        </Svg>
+                        <PrivacyAmount
+                          privacyMode={privacyMode}
                           style={[
                             styles.amountGaveText,
                             isDarkMode && { color: colors.liabilityPrimary },
                             !isDarkMode && isCalculated && styles.amountCalculatedText,
                           ]}
                         >
-                          ₹ {item.amount.toLocaleString('en-IN')}
-                        </Text>
-                      </PrivacyAmount>
+                          <Text
+                            style={[
+                              styles.amountGaveText,
+                              isDarkMode && { color: colors.liabilityPrimary },
+                              !isDarkMode && isCalculated && styles.amountCalculatedText,
+                            ]}
+                          >
+                            ₹ {item.amount.toLocaleString('en-IN')}
+                          </Text>
+                        </PrivacyAmount>
+                      </>
                     ) : null}
                   </View>
 
@@ -1234,17 +1278,40 @@ export const CustomerDetailScreen: React.FC = () => {
                   <View
                     style={[
                       styles.cardCol3,
-                      !isGave
-                        ? { backgroundColor: isDarkMode ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5' }
-                        : { backgroundColor: isCalculated ? (isDarkMode ? '#251F12' : '#FFFDF0') : colors.surface1 },
+                      {
+                        backgroundColor: !isGave
+                          ? isDarkMode
+                            ? 'rgba(16, 185, 129, 0.22)'
+                            : '#DCFCE7'
+                          : isCalculated
+                          ? isDarkMode
+                            ? '#251F12'
+                            : '#FFFDF0'
+                          : colors.surface1,
+                        overflow: 'hidden',
+                      },
                       !isGave && styles.cardCol3WithRightWave,
                     ]}
                   >
                     {!isGave ? (
-                      <PrivacyAmount
-                        privacyMode={privacyMode}
-                        style={[
-                          styles.amountGotText,
+                      <>
+                        <Svg
+                          width="100%"
+                          height="100%"
+                          viewBox="0 0 100 100"
+                          preserveAspectRatio="xMidYMid meet"
+                          style={StyleSheet.absoluteFill}
+                          pointerEvents="none"
+                        >
+                          <SvgPath
+                            d="M 100 28 L 58 70 L 76 88 L 6 94 L 12 24 L 30 42 L 72 0 Z"
+                            fill={isCalculated ? (isDarkMode ? '#251F12' : '#FFFDF0') : colors.surface1}
+                          />
+                        </Svg>
+                        <PrivacyAmount
+                          privacyMode={privacyMode}
+                          style={[
+                            styles.amountGotText,
                           isDarkMode && { color: colors.assetPrimary },
                           !isDarkMode && isCalculated && styles.amountCalculatedText,
                         ]}
@@ -1259,6 +1326,7 @@ export const CustomerDetailScreen: React.FC = () => {
                           ₹ {item.amount.toLocaleString('en-IN')}
                         </Text>
                       </PrivacyAmount>
+                      </>
                     ) : null}
                   </View>
                 </TouchableOpacity>
@@ -1268,6 +1336,7 @@ export const CustomerDetailScreen: React.FC = () => {
           );
         }}
       />
+      </View>
 
       {/* 4. PINNED BOTTOM ACTION BAR */}
       <View
@@ -1329,7 +1398,8 @@ export const CustomerDetailScreen: React.FC = () => {
         animationType="fade"
         onRequestClose={() => setShowEditsModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
           <View style={[styles.modalContent, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
             <View style={styles.modalHeaderRow}>
               <View>
@@ -1347,21 +1417,21 @@ export const CustomerDetailScreen: React.FC = () => {
             </View>
 
             {loadingEdits ? (
-              <ActivityIndicator size="small" color="#4F46E5" style={{ marginVertical: 20 }} />
+              <ActivityIndicator size="small" color={colors.brandPrimary} style={{ marginVertical: 20 }} />
             ) : selectedTxForEdits ? (
               <ScrollView style={styles.editsList} showsVerticalScrollIndicator={false}>
                 <EditHistoryTable edits={selectedTxEdits} currentTx={selectedTxForEdits} />
               </ScrollView>
             ) : (
-              <View style={styles.emptyEditsBox}>
-                <Text style={styles.emptyEditsText}>
+              <View style={[styles.emptyEditsBox, { backgroundColor: colors.surface2 }]}>
+                <Text style={[styles.emptyEditsText, { color: colors.inkSecondary }]}>
                   This transaction was edited, but no previous edit snapshot is available.
                 </Text>
               </View>
             )}
 
             <TouchableOpacity
-              style={styles.modalCloseBtn}
+              style={[styles.modalCloseBtn, { backgroundColor: colors.brandPrimary }]}
               onPress={() => setShowEditsModal(false)}
             >
               <Text style={styles.modalCloseBtnText}>Close</Text>
@@ -1377,7 +1447,8 @@ export const CustomerDetailScreen: React.FC = () => {
         animationType="slide"
         onRequestClose={() => setShowEditCustomerModal(false)}
       >
-        <View style={styles.editModalOverlay}>
+        <View style={[styles.editModalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
           <View style={[styles.editModalCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
             <View style={styles.modalHeaderRow}>
               <View>
@@ -1525,7 +1596,8 @@ export const CustomerDetailScreen: React.FC = () => {
         transparent
         onRequestClose={() => setShowBillsGallery(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
           <View
             style={[
               styles.modalContent,
@@ -1533,7 +1605,7 @@ export const CustomerDetailScreen: React.FC = () => {
             ]}
           >
             <View style={[styles.modalHeaderRow, { borderBottomColor: colors.borderSubtle, paddingBottom: 10 }]}>
-              <View>
+              <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>
                   🖼️ Receipts & Bills
                 </Text>
@@ -1541,6 +1613,46 @@ export const CustomerDetailScreen: React.FC = () => {
                   {customer?.name || 'Customer'} • {billItems.length} attachment{billItems.length === 1 ? '' : 's'}
                 </Text>
               </View>
+              {billItems.length > 0 && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    backgroundColor: colors.surface2,
+                    borderRadius: 10,
+                    padding: 2,
+                    borderWidth: 1,
+                    borderColor: colors.borderSubtle,
+                    marginRight: 8,
+                  }}
+                >
+                  {(['grid', 'list'] as const).map((mode) => {
+                    const active = billsViewMode === mode;
+                    return (
+                      <TouchableOpacity
+                        key={mode}
+                        onPress={() => setBillsViewMode(mode)}
+                        activeOpacity={0.75}
+                        style={{
+                          paddingHorizontal: 9,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          backgroundColor: active ? colors.brandPrimary : 'transparent',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: '700',
+                            color: active ? '#FFFFFF' : colors.inkSecondary,
+                          }}
+                        >
+                          {mode === 'grid' ? '⊞ Grid' : '☰ List'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
               <TouchableOpacity
                 onPress={() => setShowBillsGallery(false)}
                 style={[styles.modalCloseIconBtn, { backgroundColor: colors.surface2 }]}
@@ -1565,63 +1677,158 @@ export const CustomerDetailScreen: React.FC = () => {
               </View>
             ) : (
               <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 12 }}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                  {billItems.map(({ attachment, tx }) => {
-                    const isPdf = attachment.mimeType === 'application/pdf';
-                    return (
-                      <TouchableOpacity
-                        key={attachment.id}
-                        style={{
-                          width: '48%',
-                          borderRadius: 12,
-                          borderWidth: 1,
-                          borderColor: colors.borderSubtle,
-                          backgroundColor: colors.surface2,
-                          overflow: 'hidden',
-                        }}
-                        activeOpacity={0.8}
-                        onPress={() =>
-                          setPreviewAttachment({
-                            uri: attachment.localUri,
-                            mimeType: attachment.mimeType,
-                            fileName: isPdf ? 'Invoice (PDF)' : `Bill_${tx.id.slice(0, 6)}.jpg`,
-                            fileSize: attachment.fileSize,
-                          })
-                        }
-                      >
-                        {isPdf ? (
-                          <View
-                            style={{
-                              height: 110,
-                              justifyContent: 'center',
-                              alignItems: 'center',
-                              backgroundColor: colors.brandTint,
-                            }}
-                          >
-                            <Text style={{ fontSize: 28 }}>📄</Text>
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.brandPrimary, marginTop: 4 }}>
-                              PDF Invoice
+                {billsViewMode === 'grid' ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                    {billItems.map(({ attachment, tx }) => {
+                      const isPdf = attachment.mimeType === 'application/pdf';
+                      const dateLabel = new Date(tx.transactionDate).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: '2-digit',
+                      });
+                      return (
+                        <TouchableOpacity
+                          key={attachment.id}
+                          style={{
+                            width: '48%',
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: colors.borderSubtle,
+                            backgroundColor: colors.surface2,
+                            overflow: 'hidden',
+                          }}
+                          activeOpacity={0.8}
+                          onPress={() =>
+                            setPreviewAttachment({
+                              uri: attachment.localUri,
+                              mimeType: attachment.mimeType,
+                              fileName: isPdf ? 'Invoice (PDF)' : `Bill_${tx.id.slice(0, 6)}.jpg`,
+                              fileSize: attachment.fileSize,
+                            })
+                          }
+                        >
+                          {isPdf ? (
+                            <View
+                              style={{
+                                height: 110,
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                backgroundColor: colors.brandTint,
+                              }}
+                            >
+                              <Text style={{ fontSize: 28 }}>📄</Text>
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.brandPrimary, marginTop: 4 }}>
+                                PDF Invoice
+                              </Text>
+                            </View>
+                          ) : (
+                            <Image
+                              source={{ uri: attachment.localUri }}
+                              style={{ width: '100%', height: 110, backgroundColor: colors.surface2 }}
+                              resizeMode="cover"
+                            />
+                          )}
+                          <View style={{ padding: 8 }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.inkPrimary }}>
+                              {privacyMode ? '₹••••' : formatCurrency(tx.amount)}
+                            </Text>
+                            {(() => {
+                              const billMeta = extractTransactionMetaFromNote(tx.note);
+                              return (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+                                  {billMeta.paymentApp ? <PaymentAppIcon id={billMeta.paymentApp} size={13} /> : null}
+                                  <Text style={{ fontSize: 11, color: colors.inkSecondary, flex: 1 }} numberOfLines={1}>
+                                    {billMeta.cleanText || (tx.type === 'gave' ? 'You Gave' : 'You Got')}
+                                  </Text>
+                                </View>
+                              );
+                            })()}
+                            <Text style={{ fontSize: 10.5, color: colors.inkTertiary, marginTop: 2 }}>
+                              {dateLabel}
                             </Text>
                           </View>
-                        ) : (
-                          <Image
-                            source={{ uri: attachment.localUri }}
-                            style={{ width: '100%', height: 110, backgroundColor: '#E2E8F0' }}
-                            resizeMode="cover"
-                          />
-                        )}
-                        <View style={{ padding: 8 }}>
-                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.inkPrimary }}>
-                            {privacyMode ? '₹••••' : formatCurrency(tx.amount)}
-                          </Text>
-                          <Text style={{ fontSize: 11, color: colors.inkSecondary }} numberOfLines={1}>
-                            {tx.note || (tx.type === 'gave' ? 'You Gave' : 'You Got')}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <View style={{ gap: 10 }}>
+                    {billItems.map(({ attachment, tx }) => {
+                      const isPdf = attachment.mimeType === 'application/pdf';
+                      const isGave = tx.type === 'gave';
+                      const dateLabel = new Date(tx.transactionDate).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: '2-digit',
+                      });
+                      return (
+                        <TouchableOpacity
+                          key={attachment.id}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            padding: 10,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: colors.borderSubtle,
+                            backgroundColor: colors.surface2,
+                            gap: 12,
+                          }}
+                          activeOpacity={0.8}
+                          onPress={() =>
+                            setPreviewAttachment({
+                              uri: attachment.localUri,
+                              mimeType: attachment.mimeType,
+                              fileName: isPdf ? 'Invoice (PDF)' : `Bill_${tx.id.slice(0, 6)}.jpg`,
+                              fileSize: attachment.fileSize,
+                            })
+                          }
+                        >
+                          {isPdf ? (
+                            <View
+                              style={{
+                                width: 54,
+                                height: 54,
+                                borderRadius: 10,
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                backgroundColor: colors.brandTint,
+                              }}
+                            >
+                              <Text style={{ fontSize: 22 }}>📄</Text>
+                            </View>
+                          ) : (
+                            <Image
+                              source={{ uri: attachment.localUri }}
+                              style={{ width: 54, height: 54, borderRadius: 10, backgroundColor: colors.surface1 }}
+                              resizeMode="cover"
+                            />
+                          )}
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 14, fontWeight: '800', color: colors.inkPrimary }}>
+                              {privacyMode ? '₹••••' : formatCurrency(tx.amount)}
+                            </Text>
+                            {(() => {
+                              const billMeta = extractTransactionMetaFromNote(tx.note);
+                              return (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 }}>
+                                  {billMeta.paymentApp ? <PaymentAppIcon id={billMeta.paymentApp} size={14} /> : null}
+                                  <Text style={{ fontSize: 12, color: colors.inkSecondary, flex: 1 }} numberOfLines={1}>
+                                    {billMeta.cleanText || (isGave ? 'You Gave' : 'You Got')}
+                                  </Text>
+                                </View>
+                              );
+                            })()}
+                            <Text style={{ fontSize: 11, color: colors.inkTertiary, marginTop: 2 }}>
+                              {dateLabel} • {isPdf ? 'PDF Invoice' : 'Receipt Photo'}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 18, color: colors.inkTertiary, fontWeight: '600' }}>›</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
               </ScrollView>
             )}
           </View>

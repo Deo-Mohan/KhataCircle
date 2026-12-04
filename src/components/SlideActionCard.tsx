@@ -40,6 +40,12 @@ export const SlideActionCard: React.FC<SlideActionCardProps> = ({
   const translateX = useRef(new Animated.Value(0)).current;
   const [isOpen, setIsOpen] = useState(false);
 
+  const actionsOpacity = translateX.interpolate({
+    inputRange: [0, 12],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+
   const snapOpen = () => {
     triggerLightHaptic(hapticsRef.current);
     Animated.spring(translateX, {
@@ -86,8 +92,8 @@ export const SlideActionCard: React.FC<SlideActionCardProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Underlying Actions Panel (Icon-only, transparent background) */}
-      <View style={styles.actionsPanel}>
+      {/* Underlying Actions Panel (Icon-only, hidden until swiped) */}
+      <Animated.View style={[styles.actionsPanel, { opacity: actionsOpacity }]} pointerEvents={isOpen ? 'auto' : 'none'}>
         <TouchableOpacity
           style={styles.actionBtn}
           onPress={() => {
@@ -117,7 +123,7 @@ export const SlideActionCard: React.FC<SlideActionCardProps> = ({
         >
           <TrashActionIcon size={23} color="#EF4444" />
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
       {/* Foreground Sliding Card */}
       <Animated.View

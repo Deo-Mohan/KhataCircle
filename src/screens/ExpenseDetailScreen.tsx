@@ -33,6 +33,8 @@ import { OfflineBanner } from '../components/OfflineBanner';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { EditHistoryTable } from '../components/EditHistoryTable';
+import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
+import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
 
 type RouteProps = RouteProp<RootStackParamList, 'ExpenseDetail'>;
 
@@ -367,7 +369,17 @@ export const ExpenseDetailScreen: React.FC = () => {
           {payerDisplayName} paid {formatCurrency(expense.totalAmount)}
         </Text>
 
-        <Text style={[styles.expenseDescription, { color: colors.inkPrimary }]}>{expense.description}</Text>
+        {(() => {
+          const descMeta = extractTransactionMetaFromNote(expense.description);
+          return (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {descMeta.paymentApp ? <PaymentAppIcon id={descMeta.paymentApp} size={20} /> : null}
+              <Text style={[styles.expenseDescription, { color: colors.inkPrimary, flex: 1 }]}>
+                {descMeta.cleanText || expense.description}
+              </Text>
+            </View>
+          );
+        })()}
 
         <View style={styles.dateAndEditedRow}>
           <Text style={[styles.expenseDateText, { color: colors.inkSecondary }]}>
@@ -721,19 +733,20 @@ export const ExpenseDetailScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setShowEditsModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+        <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
+          <View style={[styles.modalCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
             <View style={styles.modalHeaderRow}>
               <View>
-                <Text style={styles.modalTitle}>Expense Edit History</Text>
-                <Text style={styles.modalSubtitle}>Showing last 2 edits (NOW vs PREV comparison)</Text>
+                <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>Expense Edit History</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.inkSecondary }]}>Showing last 2 edits (NOW vs PREV comparison)</Text>
               </View>
               <TouchableOpacity
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { backgroundColor: colors.surface2 }]}
                 onPress={() => setShowEditsModal(false)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: colors.inkSecondary }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -749,7 +762,7 @@ export const ExpenseDetailScreen: React.FC = () => {
             </ScrollView>
 
             <TouchableOpacity
-              style={styles.modalDoneBtn}
+              style={[styles.modalDoneBtn, { backgroundColor: colors.brandPrimary }]}
               onPress={() => setShowEditsModal(false)}
               activeOpacity={0.8}
             >

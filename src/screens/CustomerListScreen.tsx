@@ -454,7 +454,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                       item.isPinned && styles.customerRowPinned,
                     ]}
                     onPress={() => navigation.navigate('CustomerDetail', { customerId: item.id })}
-                    activeOpacity={0.7}
+                    activeOpacity={1}
                   >
                     <AvatarBadge
                       name={item.name}

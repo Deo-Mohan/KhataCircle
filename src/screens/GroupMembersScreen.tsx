@@ -25,6 +25,7 @@ import { useApp } from '../context/AppContext';
 import { GroupMember } from '../types/index';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { TagInput } from '../components/TagInput';
 import { commitAllTagText } from '../utils/tagParser';
@@ -358,7 +359,8 @@ export const GroupMembersScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setEditingMember(null)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: 'transparent' }]}>
+          <BlurredModalBackdrop />
           <View style={[styles.modalContent, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>Edit Member Name</Text>

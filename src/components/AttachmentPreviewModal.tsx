@@ -14,6 +14,8 @@ import {
   Alert,
 } from 'react-native';
 import * as Sharing from 'expo-sharing';
+import { runWithoutAutoLock } from '../utils/appLockGuard';
+import { BlurredModalBackdrop } from './BlurredModalBackdrop';
 
 export interface PreviewableAttachment {
   uri: string;
@@ -45,10 +47,12 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
         Alert.alert('Notice', 'File sharing is not available on this platform/simulator.');
         return;
       }
-      await Sharing.shareAsync(attachment.uri, {
-        mimeType: attachment.mimeType,
-        dialogTitle: attachment.fileName || 'Open Document',
-      });
+      await runWithoutAutoLock(() =>
+        Sharing.shareAsync(attachment.uri, {
+          mimeType: attachment.mimeType,
+          dialogTitle: attachment.fileName || 'Open Document',
+        })
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to open document';
       Alert.alert('Error', msg);
@@ -62,7 +66,8 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { backgroundColor: 'transparent' }]}>
+        <BlurredModalBackdrop />
         <View style={styles.modalContent}>
           {/* Header */}
           <View style={styles.header}>
