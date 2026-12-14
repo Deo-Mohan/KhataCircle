@@ -16,7 +16,7 @@ import {
   Switch,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import { RouteProp, useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
@@ -102,6 +102,21 @@ export const CircleAddPeopleScreen: React.FC = () => {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Live-poll pending join requests every 5s while this screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+      const timer = setInterval(() => {
+        if (!app) return;
+        void app.groupRepo
+          .getJoinRequests(groupId, 'pending')
+          .then((reqs) => setRequests(reqs))
+          .catch(() => {});
+      }, 5000);
+      return () => clearInterval(timer);
+    }, [app, groupId, loadData])
+  );
 
   const isOwner = group?.creatorProfileId === profile?.id;
 
@@ -355,10 +370,13 @@ export const CircleAddPeopleScreen: React.FC = () => {
       </View>
 
       {/* Pending Requests Section */}
-      <View style={styles.sectionHeader}>
+      <View style={[styles.sectionHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
         <Text style={styles.sectionTitle}>
           Pending Join Requests ({requests.length})
         </Text>
+        <TouchableOpacity onPress={() => void loadData()} activeOpacity={0.7}>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.brandPrimary }}>↻ Refresh</Text>
+        </TouchableOpacity>
       </View>
 
       {requests.length === 0 ? (

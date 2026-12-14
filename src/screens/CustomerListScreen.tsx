@@ -8,7 +8,7 @@
  * 5. Pinned bottom + ADD NEW CUSTOMER action button
  */
 
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -22,7 +22,7 @@ import {
   Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useCustomersList } from '../hooks/useCustomersList';
@@ -34,6 +34,7 @@ import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 import { ArrowGaveIcon, ArrowReceivedIcon } from '../components/svg/LedgerIcons';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { Customer } from '../types/index';
 import { SlideActionCard } from '../components/SlideActionCard';
 import { ConfirmDeleteWithPinModal } from '../components/ConfirmDeleteWithPinModal';
@@ -41,6 +42,7 @@ import { PersonalKhataSkeleton } from '../components/LoadingSkeleton';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { useTabRevealTransition } from '../hooks/useTabRevealTransition';
 import { AvatarBadge } from '../components/AvatarBadge';
+import { shouldShowBackupNudge, dismissBackupNudge } from '../utils/backupNudge';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
@@ -60,8 +62,43 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
   const { customers, totalGet, totalPay, netBalance, isLoading, isRefreshing, reload } =
     useCustomersList();
 
-  const { app, isDarkMode, themeMode, colors, privacyMode } = useApp();
+  const { app, isDarkMode, themeMode, colors, privacyMode, t } = useApp();
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
+  const [showCashflowCard, setShowCashflowCard] = useState(true);
+  const [backupNudge, setBackupNudge] = useState<{ show: boolean; daysSinceBackup: number | null }>({
+    show: false,
+    daysSinceBackup: null,
+  });
+  const [monthCashflow, setMonthCashflow] = useState<{ totalGave: number; totalGot: number }>({
+    totalGave: 0,
+    totalGot: 0,
+  });
+
+  const loadMonthCashflow = useCallback(async () => {
+    if (!app) return;
+    try {
+      const [cf, cashflowPref, nudge] = await Promise.all([
+        app.transactionRepo.getCurrentMonthCashflow(),
+        app.secureStorage.get('kc_pref_show_monthly_cashflow'),
+        shouldShowBackupNudge(app.secureStorage, customers.length > 0),
+      ]);
+      setMonthCashflow(cf);
+      setShowCashflowCard(cashflowPref !== 'false');
+      setBackupNudge(nudge);
+    } catch {
+      // ignore
+    }
+  }, [app, customers.length]);
+
+  useEffect(() => {
+    void loadMonthCashflow();
+  }, [loadMonthCashflow, customers.length]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadMonthCashflow();
+    }, [loadMonthCashflow])
+  );
 
   const { showSkeleton, revealKey, contentFade } = useTabRevealTransition(
     isLoading,
@@ -116,6 +153,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       {showSkeleton ? (
@@ -142,8 +180,26 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                     styles.heroCard,
                     isDarkMode
                       ? {
-                          backgroundColor: isNetReceive ? '#0F241D' : isNetPay ? '#261419' : colors.surface1,
-                          borderColor: isNetReceive ? '#1E4638' : isNetPay ? '#4A2029' : colors.borderSubtle,
+                          backgroundColor:
+                            themeMode === 'dim'
+                              ? isNetReceive
+                                ? '#1B2220'
+                                : isNetPay
+                                ? '#241D1E'
+                                : colors.surface1
+                              : isNetReceive
+                              ? '#0F241D'
+                              : isNetPay
+                              ? '#261419'
+                              : colors.surface1,
+                          borderColor:
+                            themeMode === 'dim'
+                              ? colors.borderSubtle
+                              : isNetReceive
+                              ? '#1E4638'
+                              : isNetPay
+                              ? '#4A2029'
+                              : colors.borderSubtle,
                         }
                       : isNetReceive
                       ? styles.heroCardReceive
@@ -162,9 +218,9 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                         style={[
                           styles.heroBadge,
                           isNetReceive
-                            ? styles.heroBadgeReceive
+                            ? { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary }
                             : isNetPay
-                            ? styles.heroBadgePay
+                            ? { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary }
                             : styles.heroBadgeNeutral,
                         ]}
                       >
@@ -172,17 +228,17 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                           style={[
                             styles.heroBadgeText,
                             isNetReceive
-                              ? styles.heroBadgeTextReceive
+                              ? { color: colors.assetPrimary }
                               : isNetPay
-                              ? styles.heroBadgeTextPay
+                              ? { color: colors.liabilityPrimary }
                               : styles.heroBadgeTextNeutral,
                           ]}
                         >
                           {isNetReceive
-                            ? "+ YOU'LL RECEIVE"
+                            ? t('khata.receive')
                             : isNetPay
-                            ? "- YOU'LL PAY"
-                            : 'ALL BALANCES SETTLED'}
+                            ? t('khata.pay')
+                            : t('khata.settled')}
                         </Text>
                       </View>
                     </View>
@@ -241,7 +297,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                       <View style={styles.metricColumn}>
                         <View style={styles.metricLabelRow}>
                           <ArrowReceivedIcon size={14} color="#059669" />
-                          <Text style={[styles.columnLabel, { color: colors.inkTertiary }]}>YOU'LL RECEIVE</Text>
+                          <Text style={[styles.columnLabel, { color: colors.inkTertiary }]}>{t('khata.youWillReceive')}</Text>
                         </View>
                         <PrivacyAmount
                           privacyMode={privacyMode}
@@ -262,7 +318,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                       <View style={styles.metricColumn}>
                         <View style={styles.metricLabelRow}>
                           <ArrowGaveIcon size={14} color="#DC2626" />
-                          <Text style={[styles.columnLabel, { color: colors.inkTertiary }]}>YOU'LL PAY</Text>
+                          <Text style={[styles.columnLabel, { color: colors.inkTertiary }]}>{t('khata.youWillPay')}</Text>
                         </View>
                         <PrivacyAmount
                           privacyMode={privacyMode}
@@ -281,23 +337,165 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                   </View>
                 </View>
 
-                {/* 2. SEARCH BAR & FILTER CHIPS */}
-                <View style={styles.filterSection}>
+                {/* 1B. MONTHLY CASHFLOW SUMMARY PILL */}
+                {showCashflowCard && (monthCashflow.totalGave > 0 || monthCashflow.totalGot > 0) && (() => {
+                  const netMonth = monthCashflow.totalGot - monthCashflow.totalGave;
+                  const netSign = netMonth >= 0 ? '+' : '-';
+                  return (
+                    <View
+                      style={[
+                        styles.monthPill,
+                        {
+                          backgroundColor: themeMode === 'pastel' ? '#FFFBEB' : colors.surface1,
+                          borderColor: themeMode === 'pastel' ? '#FCD34D' : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.monthPillLabel, { color: colors.inkTertiary }]}>
+                        {t('khata.thisMonth')}
+                      </Text>
+                      <View style={styles.monthPillValues}>
+                        <Text style={[styles.monthPillItem, { color: colors.liabilityPrimary }]}>
+                          {t('khata.gave')}{' '}
+                          <PrivacyAmount privacyMode={privacyMode} style={{ color: colors.liabilityPrimary, fontWeight: '800', fontSize: 12 }}>
+                            {formatCurrency(monthCashflow.totalGave)}
+                          </PrivacyAmount>
+                        </Text>
+                        <Text style={{ color: colors.inkTertiary, fontSize: 11 }}>•</Text>
+                        <Text style={[styles.monthPillItem, { color: colors.assetPrimary }]}>
+                          {t('khata.got')}{' '}
+                          <PrivacyAmount privacyMode={privacyMode} style={{ color: colors.assetPrimary, fontWeight: '800', fontSize: 12 }}>
+                            {formatCurrency(monthCashflow.totalGot)}
+                          </PrivacyAmount>
+                        </Text>
+                        <Text style={{ color: colors.inkTertiary, fontSize: 11 }}>•</Text>
+                        <Text
+                          style={[
+                            styles.monthPillItem,
+                            { color: netMonth >= 0 ? colors.assetPrimary : colors.liabilityPrimary },
+                          ]}
+                        >
+                          {t('khata.net')}{' '}
+                          <PrivacyAmount
+                            privacyMode={privacyMode}
+                            style={{
+                              color: netMonth >= 0 ? colors.assetPrimary : colors.liabilityPrimary,
+                              fontWeight: '800',
+                              fontSize: 12,
+                            }}
+                          >
+                            {netSign}
+                            {formatCurrency(Math.abs(netMonth))}
+                          </PrivacyAmount>
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })()}
+
+                {/* 1C. 30-DAY LOCAL BACKUP SAFETY NUDGE */}
+                {backupNudge.show && (
                   <View
                     style={[
-                      styles.searchContainer,
-                      { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                      styles.backupNudgeCard,
+                      {
+                        backgroundColor: isDarkMode ? colors.accentYellowBg : '#FFFBEB',
+                        borderColor: isDarkMode ? colors.accentYellow : '#FDE68A',
+                      },
                     ]}
                   >
-                    <Text style={styles.searchIcon}>🔍</Text>
-                    <TextInput
-                      style={[styles.searchInput, { color: colors.inkPrimary }]}
-                      placeholder="Search by customer name or shop..."
-                      placeholderTextColor={colors.inkTertiary}
-                      value={searchQuery}
-                      onChangeText={setSearchQuery}
-                      clearButtonMode="while-editing"
-                    />
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text
+                        style={[
+                          styles.backupNudgeTitle,
+                          { color: isDarkMode ? colors.accentYellow : '#92400E' },
+                        ]}
+                      >
+                        🛡️ Backup Safety Reminder
+                      </Text>
+                      <Text
+                        style={[
+                          styles.backupNudgeSub,
+                          { color: isDarkMode ? colors.inkSecondary : '#B45309' },
+                        ]}
+                      >
+                        {backupNudge.daysSinceBackup !== null
+                          ? `Last backup was ${backupNudge.daysSinceBackup} days ago. Save a local copy.`
+                          : 'No backup saved yet. Keep a safe copy of your offline ledger.'}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity
+                        style={[
+                          styles.backupNudgeBtn,
+                          { backgroundColor: colors.brandPrimary },
+                        ]}
+                        onPress={() => navigation.navigate('BackupRecovery')}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.backupNudgeBtnText}>Back Up</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          setBackupNudge({ show: false, daysSinceBackup: null });
+                          if (app) await dismissBackupNudge(app.secureStorage);
+                        }}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 14,
+                            fontWeight: '700',
+                            color: isDarkMode ? colors.inkSecondary : '#92400E',
+                          }}
+                        >
+                          ✕
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+
+                {/* 2. SEARCH BAR & FILTER CHIPS */}
+                <View style={styles.filterSection}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                    <View
+                      style={[
+                        styles.searchContainer,
+                        {
+                          backgroundColor: themeMode === 'pastel' ? '#F5F3FF' : colors.surface1,
+                          borderColor: themeMode === 'pastel' ? '#A5B4FC' : colors.borderSubtle,
+                          flex: 1,
+                          marginBottom: 0,
+                        },
+                      ]}
+                    >
+                      <Text style={styles.searchIcon}>🔍</Text>
+                      <TextInput
+                        style={[styles.searchInput, { color: colors.inkPrimary }]}
+                        placeholder={t('khata.searchPlaceholder')}
+                        placeholderTextColor={colors.inkTertiary}
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        clearButtonMode="while-editing"
+                      />
+                    </View>
+                    <TouchableOpacity
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        backgroundColor: themeMode === 'pastel' ? '#FFE4E6' : colors.surface1,
+                        borderColor: themeMode === 'pastel' ? '#FDA4AF' : colors.borderSubtle,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                      onPress={() => navigation.navigate('UnifiedRecycleBin')}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={{ fontSize: 17 }}>🗑️</Text>
+                    </TouchableOpacity>
                   </View>
 
                   <View style={styles.chipsRow}>
@@ -317,7 +515,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                           filterType === 'all' && styles.chipTextActive,
                         ]}
                       >
-                        ALL (
+                        {t('khata.filterAll')} (
                         <AnimatedNumber
                           value={customers.length}
                           duration={450}
@@ -348,7 +546,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                           filterType === 'get' && { color: colors.assetPrimary },
                         ]}
                       >
-                        RECEIVE
+                        {t('khata.filterReceive')}
                       </Text>
                     </TouchableOpacity>
 
@@ -368,7 +566,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                           filterType === 'pay' && { color: colors.liabilityPrimary },
                         ]}
                       >
-                        PAY
+                        {t('khata.filterPay')}
                       </Text>
                     </TouchableOpacity>
 
@@ -388,7 +586,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                           filterType === 'settled' && styles.chipTextActive,
                         ]}
                       >
-                        SETTLED
+                        {t('khata.filterSettled')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -414,28 +612,29 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                 <EmptyStateView
                   icon="📖"
                   showPiggyBank={!searchQuery}
-                  title={searchQuery ? 'No Customers Match' : 'Your Khata is Empty'}
+                  title={searchQuery ? 'No Customers Match' : t('khata.emptyTitle')}
                   description={
                     searchQuery
                       ? 'Try adjusting your search query or switching filter tabs.'
-                      : 'Add customers, local stores, or vendors to keep track of money given and received.'
+                      : t('khata.emptyDesc')
                   }
-                  actionLabel="+ Add New Customer"
+                  actionLabel={t('khata.addCustomer')}
                   onAction={() => navigation.navigate('AddCustomer')}
                 />
               </View>
             }
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
               const formatted = formatPersonalBalance(item.currentNetBalance);
               const isReceive = formatted.direction === 'receive';
               const isPay = formatted.direction === 'pay';
+              const pastelBorder = ['#6366F1', '#0D9488', '#F59E0B', '#E11D48'][index % 4];
               const amountStyle = [
                 styles.balanceAmount,
                 isReceive
-                  ? styles.textReceive
+                  ? { color: colors.assetPrimary }
                   : isPay
-                  ? styles.textPay
-                  : styles.textNeutral,
+                  ? { color: colors.liabilityPrimary }
+                  : { color: colors.inkTertiary },
               ];
 
               return (
@@ -451,6 +650,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                         backgroundColor: colors.surface1,
                         borderColor: item.isPinned ? '#EF4444' : colors.borderSubtle,
                       },
+                      themeMode === 'pastel' && !item.isPinned && { borderLeftWidth: 4, borderLeftColor: pastelBorder },
                       item.isPinned && styles.customerRowPinned,
                     ]}
                     onPress={() => navigation.navigate('CustomerDetail', { customerId: item.id })}
@@ -502,13 +702,13 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
                           style={[
                             styles.tagDirectionText,
                             isReceive
-                              ? styles.textReceive
+                              ? { color: colors.assetPrimary }
                               : isPay
-                              ? styles.textPay
-                              : styles.textNeutral,
+                              ? { color: colors.liabilityPrimary }
+                              : { color: colors.inkTertiary },
                           ]}
                         >
-                          {isReceive ? "YOU'LL GET" : isPay ? "YOU'LL PAY" : 'SETTLED'}
+                          {isReceive ? t('khata.youWillGet') : isPay ? t('khata.youWillPay') : t('khata.settledTag')}
                         </Text>
                       </View>
                     </View>
@@ -546,7 +746,7 @@ export const CustomerListScreen: React.FC<CustomerListScreenProps> = ({
           activeOpacity={0.85}
         >
           <Text style={[styles.addCustomerBtnText, { color: themeMode === 'walnut' ? colors.canvas : '#FFFFFF' }]}>
-            + ADD NEW CUSTOMER
+            {t('khata.addCustomer')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -696,6 +896,60 @@ const styles = StyleSheet.create({
   // 2. Filter Section
   filterSection: {
     marginBottom: 14,
+  },
+  monthPill: {
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+  },
+  monthPillLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  monthPillValues: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  monthPillItem: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  backupNudgeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  backupNudgeTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  backupNudgeSub: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  backupNudgeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 10,
+  },
+  backupNudgeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   searchContainer: {
     flexDirection: 'row',

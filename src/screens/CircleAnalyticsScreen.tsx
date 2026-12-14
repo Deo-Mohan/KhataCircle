@@ -26,6 +26,7 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { Group, GroupExpense, GroupMember, ExpenseCycle, ExpenseParticipant } from '../types/index';
 import { CircleAnalyticsSummary, CircleAnalyticsPeriod } from '../services/CircleAnalyticsEngine';
 import { ReportService } from '../services/ReportService';
@@ -40,6 +41,7 @@ import { AnimatedNumber } from '../components/AnimatedNumber';
 import { WhatsAppLogoIcon, TelegramLogoIcon, ShareNetworkIcon } from '../components/svg/LedgerIcons';
 import { ShareCircleStatementModal } from '../components/ShareCircleStatementModal';
 import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
+import { PaymentModeBreakdownCard } from '../components/PaymentModeBreakdownCard';
 
 const CHART_PALETTE = [
   '#4F46E5', // Indigo
@@ -252,9 +254,11 @@ export const CircleAnalyticsScreen: React.FC = () => {
     });
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.canvas }]}
-      contentContainerStyle={styles.content}
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
     >
       {/* Header Bar */}
       <View style={styles.headerRow}>
@@ -532,6 +536,11 @@ export const CircleAnalyticsScreen: React.FC = () => {
         </View>
       )}
 
+      {/* 2B. PAYMENT MODE BREAKDOWN */}
+      <PaymentModeBreakdownCard
+        entries={expenses.map((e) => ({ rawText: e.description, amount: e.totalAmount }))}
+      />
+
       {/* 3. VISUAL DEBT STANDING: Member Share vs Total Paid */}
       <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
@@ -717,6 +726,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
         />
       )}
     </ScrollView>
+    </View>
   );
 };
 

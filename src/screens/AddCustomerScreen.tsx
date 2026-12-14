@@ -153,7 +153,7 @@ export const AddCustomerScreen: React.FC = () => {
         <View style={{ flex: 1 }}>
           <TouchableOpacity onPress={handlePickPhoto} activeOpacity={0.7}>
             <Text style={[styles.photoActionText, { color: colors.brandPrimary }]}>
-              {avatarUrl ? 'Change Customer Photo' : 'Add Customer Photo (Optional)'}
+              {avatarUrl ? 'Change Customer Photo' : 'Add Customer Photo'}
             </Text>
           </TouchableOpacity>
           {avatarUrl ? (
@@ -182,7 +182,7 @@ export const AddCustomerScreen: React.FC = () => {
 
       {/* Phone Number */}
       <ChaiInput
-        label="Phone Number (Optional)"
+        label="Phone Number"
         placeholder="+91 98765 43210"
         keyboardType="phone-pad"
         value={phoneNumber}
@@ -197,7 +197,7 @@ export const AddCustomerScreen: React.FC = () => {
 
       {/* Shop Name */}
       <ChaiInput
-        label="Shop / Business Name (Optional)"
+        label="Shop / Business Name"
         placeholder="e.g. Daily Kirana & Spices"
         value={defaultShopName}
         onChangeText={setDefaultShopName}

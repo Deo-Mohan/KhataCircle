@@ -12,11 +12,16 @@ import {
   FlatList,
   StyleSheet,
   RefreshControl,
+  Alert,
+  Platform,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { ExpenseCycle } from '../types/index';
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
@@ -28,11 +33,16 @@ type NavProp = NativeStackNavigationProp<RootStackParamList, 'MonthlyHistory'>;
 
 export const MonthlyHistoryScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const { app, colors, isDarkMode, themeMode } = useApp();
+  const { app, colors, isDarkMode, themeMode, hapticsEnabled } = useApp();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 14 : 10);
 
   const [archivedCycles, setArchivedCycles] = useState<ExpenseCycle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const isSelectionMode = selectedIds.length > 0;
 
   const loadHistory = useCallback(async () => {
     if (!app) return;
@@ -86,17 +96,94 @@ export const MonthlyHistoryScreen: React.FC = () => {
     void loadHistory();
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleLongPress = (id: string) => {
+    if (hapticsEnabled && Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    }
+    setSelectedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  };
+
+  const handleSelectAll = () => {
+    if (selectedIds.length === archivedCycles.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(archivedCycles.map((c) => c.id));
+    }
+  };
+
+  const executeDeleteSelected = async () => {
+    if (!app || selectedIds.length === 0) return;
+    setIsDeleting(true);
+    try {
+      await app.historicalReportService.deleteArchivedCycles(selectedIds);
+      setSelectedIds([]);
+      await loadHistory();
+    } catch (err: unknown) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to delete past cycle reports');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.length === 0) return;
+    const msg = `Permanently delete ${selectedIds.length} past cycle ${selectedIds.length === 1 ? 'report' : 'reports'}? This cannot be undone.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Delete Past Cycle Reports?\n\n${msg}`)) {
+        void executeDeleteSelected();
+      }
+      return;
+    }
+    Alert.alert('Delete Past Cycle Reports?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete Permanently', style: 'destructive', onPress: () => void executeDeleteSelected() },
+    ]);
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <View style={[styles.header, { backgroundColor: colors.surface1, borderBottomColor: colors.borderSubtle }]}>
-        <Text style={[styles.headerTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
-          Certified History
-        </Text>
-        <Text style={[styles.headerSub, { color: colors.inkSecondary }]}>
-          Permanent record of all zeroed and finalized expense periods.
-        </Text>
+        {isSelectionMode ? (
+          <View style={styles.selectionHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => setSelectedIds([])}
+                style={[styles.selectCloseBtn, { backgroundColor: colors.surface2 }]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.inkPrimary }}>✕</Text>
+              </TouchableOpacity>
+              <Text style={[styles.headerTitle, { color: colors.inkPrimary, fontSize: 17 }]}>
+                {selectedIds.length} selected
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={handleSelectAll}
+              style={[styles.selectAllBtn, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary }]}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.selectAllText, { color: colors.brandPrimary }]}>
+                {selectedIds.length === archivedCycles.length ? 'Deselect All' : 'Select All'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
+            <Text style={[styles.headerTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
+              Certified History
+            </Text>
+            <Text style={[styles.headerSub, { color: colors.inkSecondary }]}>
+              Permanent record of zeroed periods • Hold a report to select &amp; delete
+            </Text>
+          </>
+        )}
       </View>
 
       {isLoading && !isRefreshing ? (
@@ -113,8 +200,9 @@ export const MonthlyHistoryScreen: React.FC = () => {
           data={archivedCycles}
           keyExtractor={(item) => item.id}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, isSelectionMode && { paddingBottom: bottomInset + 84 }]}
           renderItem={({ item }) => {
+            const isSelected = selectedIds.includes(item.id);
             const closedParsed = item.closedDate ? new Date(item.closedDate) : null;
             const closedLabel =
               closedParsed && !Number.isNaN(closedParsed.getTime())
@@ -125,12 +213,37 @@ export const MonthlyHistoryScreen: React.FC = () => {
               <TouchableOpacity
                 style={[
                   styles.cycleCard,
-                  { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+                  {
+                    backgroundColor: isSelected ? colors.brandTint : colors.surface1,
+                    borderColor: isSelected ? colors.brandPrimary : colors.borderSubtle,
+                  },
                 ]}
-                onPress={() => navigation.navigate('HistoricalReport', { cycleId: item.id })}
-                activeOpacity={0.7}
+                onLongPress={() => handleLongPress(item.id)}
+                onPress={() => {
+                  if (isSelectionMode) {
+                    toggleSelect(item.id);
+                  } else {
+                    navigation.navigate('HistoricalReport', { cycleId: item.id });
+                  }
+                }}
+                activeOpacity={0.75}
               >
                 <View style={styles.cycleHeaderRow}>
+                  {isSelectionMode && (
+                    <View
+                      style={[
+                        styles.checkbox,
+                        {
+                          borderColor: isSelected ? colors.brandPrimary : colors.borderBold,
+                          backgroundColor: isSelected ? colors.brandPrimary : 'transparent',
+                          marginRight: 10,
+                          marginTop: 2,
+                        },
+                      ]}
+                    >
+                      {isSelected ? <Text style={styles.checkboxTick}>✓</Text> : null}
+                    </View>
+                  )}
                   <View style={{ flex: 1, paddingRight: 8 }}>
                     <Text style={[styles.cycleTitle, { color: colors.inkPrimary }]}>
                       {item.cycleTitle}
@@ -158,13 +271,37 @@ export const MonthlyHistoryScreen: React.FC = () => {
                     </Text>
                   </View>
                   <Text style={[styles.viewReportText, { color: colors.brandPrimary }]}>
-                    View Report ›
+                    {isSelectionMode ? (isSelected ? 'Selected' : 'Tap to select') : 'View Report ›'}
                   </Text>
                 </View>
               </TouchableOpacity>
             );
           }}
         />
+      )}
+
+      {isSelectionMode && (
+        <View
+          style={[
+            styles.bulkBar,
+            {
+              backgroundColor: colors.surface1,
+              borderTopColor: colors.borderSubtle,
+              paddingBottom: bottomInset,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={[styles.bulkBtn, { backgroundColor: colors.liabilityBg, borderColor: colors.liabilityPrimary }]}
+            onPress={handleDeleteSelected}
+            disabled={isDeleting}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.bulkBtnText, { color: colors.liabilityPrimary }]}>
+              Delete Selected ({selectedIds.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
       )}
     </View>
   );
@@ -195,6 +332,64 @@ const styles = StyleSheet.create({
   listContent: {
     padding: 16,
     gap: 12,
+  },
+  selectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  selectCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectAllBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  selectAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxTick: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  bulkBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  bulkBtn: {
+    paddingVertical: 12,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bulkBtnText: {
+    fontSize: 13.5,
+    fontWeight: '800',
   },
   cycleCard: {
     backgroundColor: theme.colors.light.surface1,

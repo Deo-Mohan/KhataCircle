@@ -64,7 +64,9 @@ A plain-language guide to every feature in **KhataCircle** across Personal Khata
 - **Privacy Mode (`₹••••`) + 1s Hold-to-Peek:** Masks all balances across dashboards, customer rows, and expense lists. Press and hold any `₹••••` amount for **1 second** to reveal it with a live `5s → 1s` countdown before it re-masks.
 - **App PIN Lock & Biometrics:** Protect your ledger with a 4-digit PIN and **Fingerprint / Face ID** unlock (`expo-local-authentication`).
 - **Auto-Lock Timeout:** Automatically re-locks the app when returning from the background after `Immediate`, `After 1 min`, or `After 5 min`.
-- **3 App Themes:** Switch seamlessly between **Light**, **Dark**, and **Walnut & Linen** themes.
+- **5 App Themes:** Switch seamlessly between **Light**, **Walnut & Linen**, **Dark**, **Night Dim** (low-glare muted palette), and **Pastel Pop** (5-color vibrant palette with ambient corner washes).
+- **On-Demand Language Packs:** Built-in **Hinglish** & **English**, plus lightweight (~6 KB) downloadable offline packs for **Hindi**, **Marathi**, **Gujarati**, **Tamil**, and **Bengali**.
+- **Built-in Privacy Policy:** Plain-language local storage, Circle sync, camera, and data control policy accessible from **Settings → About KhataCircle**.
 - **Haptic Feedback:** Tactile feedback on PIN entry, swipe gestures, and 2-second privacy peek (toggleable in Settings).
 
 ---
@@ -75,6 +77,8 @@ A plain-language guide to every feature in **KhataCircle** across Personal Khata
 - **Google Account & Email Login:** Sign in with Google or Email & Password (with Forgot / Reset Password support) for optional multi-device encrypted cloud sync.
 - **WhatsApp & Telegram Reminders:** Send 1-tap payment nudges in **Polite**, **Short**, or **Formal** tone, with an option to automatically include your UPI ID & payment link.
 - **UPI QR & Payment Links:** Show your personal Receive QR code and generate ready-to-pay UPI deep links in **Who Owes Whom**.
+- **Offline Shopping List (`🛒`):** Add items with optional price & default quantity `1`, check off bought items (crossed out & faded), multi-select delete, and **Uncheck All**.
+- **Compressed & Zoomable Receipts:** On-device photo compression, `note + date` auto-naming, 2-finger pinch/double-tap zoom (`1x–4x`), Save, and Share.
 - **Multi-Format Exports:** Export statements as **PDF**, **CSV**, **Excel**, **JSON full backup**, or **Tally XML**.
 
 ---

@@ -31,6 +31,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useCustomerLedger } from '../hooks/useCustomerLedger';
 import { formatCurrency, formatPersonalBalance } from '../utils/money';
+import { formatReceiptFileName } from '../utils/imagePicker';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
 import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
@@ -42,6 +43,7 @@ import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
 import { ArrowGaveIcon, ArrowReceivedIcon, ShareNetworkIcon, EditPencilIcon, WhatsAppBubbleIcon, TrashActionIcon } from '../components/svg/LedgerIcons';
 import Svg, { Path as SvgPath } from 'react-native-svg';
 import { BidirectionalSwipeRow } from '../components/BidirectionalSwipeRow';
+import { showUndoSnackbar } from '../components/UndoSnackbar';
 import { useApp } from '../context/AppContext';
 import { UpiQrModal } from '../components/UpiQrModal';
 import { buildUpiUri } from '../utils/upi';
@@ -49,11 +51,18 @@ import { formatPolitePaymentReminder, ReminderTone } from '../utils/whatsappSumm
 import { shareToWhatsAppOrSystem } from '../utils/clipboard';
 import { WavyTicketEdge } from '../components/svg/WavyTicketEdge';
 import { EditHistoryTable } from '../components/EditHistoryTable';
+import {
+  LedgerQuickFilterBar,
+  QuickDateFilter,
+  QuickPaymentFilter,
+  filterLedgerItemsByQuickFilters,
+} from '../components/LedgerQuickFilterBar';
 import { PersonalTransaction, TransactionEdit, Attachment } from '../types/index';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { TransactionFilterModal, FilterState } from '../components/TransactionFilterModal';
 import { ShareStatementModal } from '../components/ShareStatementModal';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { theme } from '../utils/theme';
 import { AvatarBadge } from '../components/AvatarBadge';
 import { pickAvatarImage } from '../utils/imagePicker';
@@ -111,7 +120,7 @@ export const CustomerDetailScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { customerId } = route.params;
-  const { profile, app, colors, isDarkMode, themeMode, privacyMode } = useApp();
+  const { profile, app, colors, isDarkMode, themeMode, privacyMode, t } = useApp();
   const [showReceiveQrModal, setShowReceiveQrModal] = useState(false);
   const [selectedTxEdits, setSelectedTxEdits] = useState<TransactionEdit[]>([]);
   const [selectedTxForEdits, setSelectedTxForEdits] = useState<PersonalTransaction | null>(null);
@@ -150,6 +159,8 @@ export const CustomerDetailScreen: React.FC = () => {
 
   // Edit customer details state
   const [showEditCustomerModal, setShowEditCustomerModal] = useState(false);
+  const [quickDateFilter, setQuickDateFilter] = useState<QuickDateFilter>('all');
+  const [quickPaymentFilter, setQuickPaymentFilter] = useState<QuickPaymentFilter>('all');
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editShop, setEditShop] = useState('');
@@ -247,9 +258,7 @@ export const CustomerDetailScreen: React.FC = () => {
     }
 
     const sortBy = filterState.sortBy || 'newest';
-    if (sortBy === 'newest') return base;
-
-    return [...base].sort((a, b) => {
+    const sortedByChoice = sortBy === 'newest' ? base : [...base].sort((a, b) => {
       if (sortBy === 'oldest') {
         const dateDiff = new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime();
         if (dateDiff !== 0) return dateDiff;
@@ -260,7 +269,15 @@ export const CustomerDetailScreen: React.FC = () => {
       }
       return a.amount - b.amount;
     });
-  }, [sortedTransactions, filterState]);
+
+    return filterLedgerItemsByQuickFilters(
+      sortedByChoice,
+      (t) => t.transactionDate,
+      (t) => t.note,
+      quickDateFilter,
+      quickPaymentFilter
+    );
+  }, [sortedTransactions, filterState, quickDateFilter, quickPaymentFilter]);
 
   const isFilterOrSortActive =
     filterState.mode !== 'all' || Boolean(filterState.sortBy && filterState.sortBy !== 'newest');
@@ -307,6 +324,13 @@ export const CustomerDetailScreen: React.FC = () => {
       try {
         await app.transactionRepo.softDeleteTransaction(tx.id, profile?.id);
         await reload();
+        showUndoSnackbar({
+          message: 'Transaction moved to Bin',
+          onUndo: async () => {
+            await app.transactionRepo.restoreTransaction(tx.id);
+            await reload();
+          },
+        });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to move transaction to Bin';
         if (Platform.OS === 'web') {
@@ -436,6 +460,7 @@ export const CustomerDetailScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <View style={{ flex: 1, position: 'relative' }}>
@@ -819,12 +844,13 @@ export const CustomerDetailScreen: React.FC = () => {
                     style={[
                       styles.quickNavBtn,
                       isDarkMode && { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#E0F2FE', borderColor: '#7DD3FC' },
                     ]}
                     onPress={() => void handleOpenBillsGallery()}
                     activeOpacity={0.7}
                   >
                     <Text style={[styles.quickNavText, isDarkMode && { color: colors.inkPrimary }]}>
-                      🖼️ Bills
+                      🖼️ {t('customer.bills')}
                     </Text>
                   </TouchableOpacity>
 
@@ -832,12 +858,13 @@ export const CustomerDetailScreen: React.FC = () => {
                     style={[
                       styles.quickNavBtn,
                       isDarkMode && { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#EDE9FE', borderColor: '#C4B5FD' },
                     ]}
                     onPress={() => navigation.navigate('CustomerAnalytics', { customerId })}
                     activeOpacity={0.7}
                   >
                     <Text style={[styles.quickNavText, isDarkMode && { color: colors.inkPrimary }]}>
-                      📊 Analytics & PDF
+                      📊 {t('customer.analytics')} & PDF
                     </Text>
                   </TouchableOpacity>
 
@@ -845,12 +872,13 @@ export const CustomerDetailScreen: React.FC = () => {
                     style={[
                       styles.quickNavBtn,
                       isDarkMode && { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#FFE4E6', borderColor: '#FDA4AF' },
                     ]}
                     onPress={() => navigation.navigate('CustomerRecycleBin', { customerId })}
                     activeOpacity={0.7}
                   >
                     <Text style={[styles.quickNavText, isDarkMode && { color: colors.inkPrimary }]}>
-                      🗑️ Bin
+                      🗑️ {t('customer.bin')}
                     </Text>
                   </TouchableOpacity>
 
@@ -858,6 +886,7 @@ export const CustomerDetailScreen: React.FC = () => {
                     style={[
                       styles.quickNavBtn,
                       isDarkMode && { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' },
                       isFilterOrSortActive && { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
                     ]}
                     onPress={() => setShowFilterModal(true)}
@@ -870,12 +899,20 @@ export const CustomerDetailScreen: React.FC = () => {
                         isFilterOrSortActive && { color: colors.brandPrimary, fontWeight: '800' },
                       ]}
                     >
-                      🔍 Filter{isFilterOrSortActive ? ' • Active' : ''}
+                      🔍 {t('customer.filter')}{isFilterOrSortActive ? ' • Active' : ''}
                     </Text>
                   </TouchableOpacity>
                 </ScrollView>
               </View>
             </View>
+
+            <LedgerQuickFilterBar
+              dateFilter={quickDateFilter}
+              paymentFilter={quickPaymentFilter}
+              onChangeDateFilter={setQuickDateFilter}
+              onChangePaymentFilter={setQuickPaymentFilter}
+              contentPaddingHorizontal={0}
+            />
 
             {/* 3. 3-COLUMN TABLE HEADER ARCHITECTURE */}
             <View
@@ -1184,20 +1221,6 @@ export const CustomerDetailScreen: React.FC = () => {
                           </View>
                         ) : null;
                       })()}
-
-                      {item.isEdited && (
-                        <TouchableOpacity
-                          style={styles.editedTag}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            handleShowEdits(item);
-                          }}
-                          activeOpacity={0.7}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Text style={styles.editedTagText}>Edited ℹ️</Text>
-                        </TouchableOpacity>
-                      )}
                     </View>
 
                     <Text
@@ -1217,6 +1240,20 @@ export const CustomerDetailScreen: React.FC = () => {
                         🏪 {item.shopBusinessName}
                       </Text>
                     ) : null}
+
+                    {item.isEdited && (
+                      <TouchableOpacity
+                        style={[styles.editedTag, { marginLeft: 0, marginTop: 4, alignSelf: 'flex-start' }]}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          handleShowEdits(item);
+                        }}
+                        activeOpacity={0.6}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Text style={[styles.editedTagText, { color: colors.inkTertiary }]}>Edited</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
 
                   {/* Column 2: You Gave (~26% width) */}
@@ -1351,30 +1388,62 @@ export const CustomerDetailScreen: React.FC = () => {
       >
         <View style={styles.bottomBar}>
           <TouchableOpacity
-            style={[styles.actionBtn, styles.btnGave]}
+            style={[
+              styles.actionBtn,
+              styles.btnGave,
+              themeMode === 'dim' && {
+                backgroundColor: colors.liabilityDark,
+                borderColor: colors.liabilityPrimary,
+                shadowOpacity: 0,
+              },
+            ]}
             onPress={() =>
               navigation.navigate('AddTransaction', { customerId: customer.id, initialType: 'gave' })
             }
             activeOpacity={0.85}
           >
-            <ArrowGaveIcon size={18} color="#FFFFFF" style={styles.btnIcon} />
+            <ArrowGaveIcon
+              size={18}
+              color={themeMode === 'dim' ? colors.inkPrimary : '#FFFFFF'}
+              style={styles.btnIcon}
+            />
             <View style={styles.btnTextCol}>
-              <Text style={styles.btnGaveText}>YOU GAVE ₹</Text>
-              <Text style={styles.btnSubTextGave}>Aapne Diye</Text>
+              <Text style={[styles.btnGaveText, themeMode === 'dim' && { color: colors.inkPrimary }]}>
+                YOU GAVE ₹
+              </Text>
+              <Text style={[styles.btnSubTextGave, themeMode === 'dim' && { color: colors.inkPrimary, opacity: 0.85 }]}>
+                Aapne Diye
+              </Text>
             </View>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.btnReceived]}
+            style={[
+              styles.actionBtn,
+              styles.btnReceived,
+              themeMode === 'dim' && {
+                backgroundColor: colors.assetDark,
+                borderColor: colors.assetPrimary,
+                shadowOpacity: 0,
+              },
+            ]}
             onPress={() =>
               navigation.navigate('AddTransaction', { customerId: customer.id, initialType: 'got' })
             }
             activeOpacity={0.85}
           >
-            <ArrowReceivedIcon size={18} color="#FFFFFF" style={styles.btnIcon} />
+            <ArrowReceivedIcon
+              size={18}
+              color={themeMode === 'dim' ? colors.inkPrimary : '#FFFFFF'}
+              style={styles.btnIcon}
+            />
             <View style={styles.btnTextCol}>
-              <Text style={styles.btnReceivedText}>YOU GOT ₹</Text>
-              <Text style={styles.btnSubTextReceived}>Aapko Mile</Text>
+              <Text style={[styles.btnReceivedText, themeMode === 'dim' && { color: colors.inkPrimary }]}>
+                YOU GOT ₹
+              </Text>
+              <Text style={[styles.btnSubTextReceived, themeMode === 'dim' && { color: colors.inkPrimary, opacity: 0.85 }]}>
+                Aapko Mile
+              </Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -1507,7 +1576,7 @@ export const CustomerDetailScreen: React.FC = () => {
 
               {/* Phone Number */}
               <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>PHONE NUMBER (OPTIONAL)</Text>
+                <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>PHONE NUMBER</Text>
                 <TextInput
                   style={[styles.modalInput, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary }]}
                   value={editPhone}
@@ -1520,7 +1589,7 @@ export const CustomerDetailScreen: React.FC = () => {
 
               {/* Shop / Business Name */}
               <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>SHOP / BUSINESS NAME (OPTIONAL)</Text>
+                <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>SHOP / BUSINESS NAME</Text>
                 <TextInput
                   style={[styles.modalInput, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary }]}
                   value={editShop}
@@ -1532,7 +1601,7 @@ export const CustomerDetailScreen: React.FC = () => {
 
               {/* Notes */}
               <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>NOTES (OPTIONAL)</Text>
+                <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>NOTES</Text>
                 <TextInput
                   style={[
                     styles.modalInput,
@@ -1601,9 +1670,16 @@ export const CustomerDetailScreen: React.FC = () => {
           <View
             style={[
               styles.modalContent,
-              { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1, maxHeight: '82%' },
+              {
+                backgroundColor: colors.surface1,
+                borderColor: themeMode === 'pastel' ? '#7DD3FC' : colors.borderSubtle,
+                borderWidth: 1,
+                maxHeight: '82%',
+                overflow: 'hidden',
+              },
             ]}
           >
+            <PastelBackdrop />
             <View style={[styles.modalHeaderRow, { borderBottomColor: colors.borderSubtle, paddingBottom: 10 }]}>
               <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={[styles.modalTitle, { color: colors.inkPrimary }]}>
@@ -1702,7 +1778,7 @@ export const CustomerDetailScreen: React.FC = () => {
                             setPreviewAttachment({
                               uri: attachment.localUri,
                               mimeType: attachment.mimeType,
-                              fileName: isPdf ? 'Invoice (PDF)' : `Bill_${tx.id.slice(0, 6)}.jpg`,
+                              fileName: isPdf ? 'Invoice (PDF)' : formatReceiptFileName(tx.note, tx.transactionDate),
                               fileSize: attachment.fileSize,
                             })
                           }
@@ -1779,7 +1855,7 @@ export const CustomerDetailScreen: React.FC = () => {
                             setPreviewAttachment({
                               uri: attachment.localUri,
                               mimeType: attachment.mimeType,
-                              fileName: isPdf ? 'Invoice (PDF)' : `Bill_${tx.id.slice(0, 6)}.jpg`,
+                              fileName: isPdf ? 'Invoice (PDF)' : formatReceiptFileName(tx.note, tx.transactionDate),
                               fileSize: attachment.fileSize,
                             })
                           }
@@ -2538,20 +2614,16 @@ const styles = StyleSheet.create({
     marginTop: -1,
   },
 
-  // Edited badges & pills
+  // Minimal WhatsApp-style Edited label
   editedTag: {
     marginLeft: 6,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 6,
+    paddingHorizontal: 2,
+    paddingVertical: 1,
   },
   editedTagText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#B45309',
+    fontSize: 10.5,
+    fontWeight: '500',
+    color: '#64748B',
   },
   editedInlineHint: {
     fontSize: 11,

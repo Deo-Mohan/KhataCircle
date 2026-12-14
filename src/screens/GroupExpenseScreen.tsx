@@ -16,11 +16,12 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
-import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { runWithoutAutoLock } from '../utils/appLockGuard';
+import { pickCompressedReceiptImage, formatReceiptFileName } from '../utils/imagePicker';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { GroupMember, SplitType } from '../types/index';
 import { ExpenseSplitEngine, SplitCalculationResult } from '../services/ExpenseSplitEngine';
 import { formatCurrency } from '../utils/money';
@@ -40,6 +41,7 @@ import {
   extractTransactionMetaFromNote,
   applyTransactionMetaToNote,
 } from '../components/PaymentAppSelector';
+import { isWithinDuplicateWindow, confirmDuplicateEntry } from '../utils/duplicateGuard';
 
 type RouteProps = RouteProp<RootStackParamList, 'AddGroupExpense'>;
 
@@ -114,22 +116,16 @@ export const GroupExpenseScreen: React.FC = () => {
       return;
     }
     try {
-      const res = await runWithoutAutoLock(() =>
-        ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: false,
-          quality: 0.8,
-        })
-      );
-      if (!res.canceled && res.assets && res.assets[0]) {
-        const asset = res.assets[0];
+      const receiptName = formatReceiptFileName(description, expenseDate, imageCount + 1);
+      const picked = await pickCompressedReceiptImage(receiptName);
+      if (picked) {
         setAttachments((prev) => [
           ...prev,
           {
-            localUri: asset.uri,
-            mimeType: asset.mimeType || 'image/jpeg',
-            fileName: asset.fileName || `Receipt Photo ${imageCount + 1}.jpg`,
-            fileSize: asset.fileSize,
+            localUri: picked.localUri,
+            mimeType: picked.mimeType,
+            fileName: picked.fileName,
+            fileSize: picked.fileSize,
           },
         ]);
       }
@@ -494,6 +490,33 @@ export const GroupExpenseScreen: React.FC = () => {
       return;
     }
 
+    if (!isEditMode) {
+      try {
+        const lastExp = await app.db.get<{ total_amount: number; description: string; created_at: string }>(
+          `SELECT total_amount, description, created_at
+           FROM expenses
+           WHERE cycle_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+           ORDER BY created_at DESC
+           LIMIT 1`,
+          [cycleId]
+        );
+        if (
+          lastExp &&
+          Math.abs(Number(lastExp.total_amount) - effectiveTotalAmount) < 0.01 &&
+          isWithinDuplicateWindow(lastExp.created_at)
+        ) {
+          const cleanPrevDesc = extractTransactionMetaFromNote(lastExp.description).cleanText || lastExp.description;
+          const proceed = await confirmDuplicateEntry(
+            'Possible Duplicate Expense',
+            `An expense of ₹${effectiveTotalAmount.toLocaleString('en-IN')} ("${cleanPrevDesc}") was already added to this circle just now. Save anyway?`
+          );
+          if (!proceed) return;
+        }
+      } catch {
+        // Proceed if check fails
+      }
+    }
+
     setIsSaving(true);
     try {
       const participantShares = splitResult.result.participants.map((p) => ({
@@ -593,10 +616,12 @@ export const GroupExpenseScreen: React.FC = () => {
   }
 
   return (
-    <ScrollView
-      ref={scrollViewRef}
-      style={[styles.container, { backgroundColor: colors.canvas }]}
-      contentContainerStyle={styles.content}
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
+      <ScrollView
+        ref={scrollViewRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
       <OfflineBanner />
@@ -935,7 +960,7 @@ export const GroupExpenseScreen: React.FC = () => {
       <PaymentAppSelector
         selectedApp={paymentApp}
         onSelect={setPaymentApp}
-        label="Paid Via App (Optional)"
+        label="Paid Via App"
       />
 
       {/* Shop & Location */}
@@ -1617,7 +1642,7 @@ export const GroupExpenseScreen: React.FC = () => {
       {/* Receipts & Attachments Section (Max 2 images, 1 PDF) */}
       <View style={styles.inputGroup}>
         <View style={styles.cardHeaderRow}>
-          <Text style={[styles.label, { color: colors.inkSecondary }]}>Receipts & Invoices (Optional)</Text>
+          <Text style={[styles.label, { color: colors.inkSecondary }]}>Receipts & Invoices</Text>
           <Text style={[styles.attachmentLimitsText, { color: colors.inkTertiary }]}>
             Images: {imageCount}/2 • PDF: {pdfCount}/1
           </Text>
@@ -1738,6 +1763,7 @@ export const GroupExpenseScreen: React.FC = () => {
         onClose={() => setPreviewAttachment(null)}
       />
     </ScrollView>
+    </View>
   );
 };
 

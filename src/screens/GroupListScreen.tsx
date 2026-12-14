@@ -25,6 +25,7 @@ import { OfflineBanner } from '../components/OfflineBanner';
 import { PrivacyAmount } from '../components/PrivacyAmount';
 import { EmptyStateView } from '../components/EmptyStateView';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { Group } from '../types/index';
 import { SlideActionCard } from '../components/SlideActionCard';
 import { ConfirmDeleteWithPinModal } from '../components/ConfirmDeleteWithPinModal';
@@ -54,9 +55,10 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
   transitionTick = 0,
 }) => {
   const navigation = useNavigation<NavProp>();
-  const { app, isDarkMode, themeMode, colors, privacyMode } = useApp();
+  const { app, isDarkMode, themeMode, colors, privacyMode, t } = useApp();
   const {
     groups,
+    pendingGroupIds,
     groupSpendingMap,
     totalActiveSpending,
     isLoading,
@@ -102,6 +104,7 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       {showSkeleton ? (
@@ -141,21 +144,37 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
                       {groups.length === 1 ? 'group' : 'groups'} sharing expenses
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    style={[
-                      styles.connectLink,
-                      {
-                        backgroundColor: colors.brandTint,
-                        borderColor: colors.brandPrimary,
-                      },
-                    ]}
-                    onPress={() => navigation.navigate('JoinCircle')}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.connectLinkText, { color: colors.brandPrimary }]}>
-                      + Join Circle
-                    </Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TouchableOpacity
+                      style={[
+                        styles.connectLink,
+                        {
+                          backgroundColor: colors.surface2,
+                          borderColor: colors.borderSubtle,
+                          paddingHorizontal: 10,
+                        },
+                      ]}
+                      onPress={() => navigation.navigate('UnifiedRecycleBin')}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={{ fontSize: 14 }}>🗑️</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.connectLink,
+                        {
+                          backgroundColor: colors.brandTint,
+                          borderColor: colors.brandPrimary,
+                        },
+                      ]}
+                      onPress={() => navigation.navigate('JoinCircle')}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.connectLinkText, { color: colors.brandPrimary }]}>
+                        + Join Circle
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 {/* Groups Summary Card (with animated numbers) */}
@@ -204,16 +223,18 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
               <View style={styles.emptyContainer}>
                 <EmptyStateView
                   imageSource={require('../../assets/empty-groups.png')}
-                  title="No Active Groups"
-                  description="Create a Group for flatmates, trips, or shared bills to automatically split expenses."
-                  actionLabel="+ Create New Group"
+                  title={t('groups.emptyTitle')}
+                  description={t('groups.emptyDesc')}
+                  actionLabel={t('groups.create')}
                   onAction={() => navigation.navigate('CreateGroup')}
                 />
               </View>
             }
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
               const icon = CATEGORY_ICONS[item.category] || '✨';
               const activeSpend = groupSpendingMap[item.id] || 0;
+              const isPendingApproval = pendingGroupIds.has(item.id);
+              const pastelIconBg = ['#EDE9FE', '#FFEDD5', '#CCFBF1', '#E0F2FE'][index % 4];
 
               return (
                 <SlideActionCard
@@ -233,7 +254,13 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
                     onPress={() => navigation.navigate('GroupWorkspace', { groupId: item.id })}
                     activeOpacity={1}
                   >
-                    <View style={[styles.iconCircle, isDarkMode && styles.iconCircleDark]}>
+                    <View
+                      style={[
+                        styles.iconCircle,
+                        isDarkMode && styles.iconCircleDark,
+                        themeMode === 'pastel' && { backgroundColor: pastelIconBg, borderColor: 'transparent' },
+                      ]}
+                    >
                       <Text style={styles.icon}>{icon}</Text>
                     </View>
 
@@ -246,8 +273,10 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
                           {item.title}
                         </Text>
                       </View>
-                      <Text style={styles.categorySub}>
-                        {item.category.charAt(0).toUpperCase() + item.category.slice(1)} • Active Cycle
+                      <Text style={[styles.categorySub, isPendingApproval && { color: '#D97706', fontWeight: '600' }]}>
+                        {isPendingApproval
+                          ? t('groups.verificationPending')
+                          : `${item.category.charAt(0).toUpperCase() + item.category.slice(1)} • ${t('groups.activeCycle')}`}
                       </Text>
                       {item.description ? (
                         <Text style={styles.groupDesc} numberOfLines={1}>
@@ -257,10 +286,20 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
                     </View>
 
                     <View style={styles.groupAmountCol}>
-                      <PrivacyAmount privacyMode={privacyMode} style={styles.groupSpendAmount}>
-                        <Text style={styles.groupSpendAmount}>{formatCurrency(activeSpend)}</Text>
-                      </PrivacyAmount>
-                      <Text style={styles.groupSpendLabel}>CYCLE SPEND</Text>
+                      {isPendingApproval ? (
+                        <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#B45309', letterSpacing: 0.4 }}>
+                            {t('groups.pending')}
+                          </Text>
+                        </View>
+                      ) : (
+                        <>
+                          <PrivacyAmount privacyMode={privacyMode} style={styles.groupSpendAmount}>
+                            <Text style={styles.groupSpendAmount}>{formatCurrency(activeSpend)}</Text>
+                          </PrivacyAmount>
+                          <Text style={styles.groupSpendLabel}>{t('groups.cycleSpend')}</Text>
+                        </>
+                      )}
                     </View>
 
                     <Text style={styles.chevron}>›</Text>
@@ -298,7 +337,7 @@ export const GroupListScreen: React.FC<GroupListScreenProps> = ({
           activeOpacity={0.85}
         >
           <Text style={[styles.createGroupBtnText, { color: themeMode === 'walnut' ? colors.canvas : '#FFFFFF' }]}>
-            + CREATE NEW GROUP
+            {t('groups.create')}
           </Text>
         </TouchableOpacity>
       </View>

@@ -4,7 +4,7 @@
  * (Google Pay, PhonePe, Paytm, BHIM, CRED, Navi, etc.)
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Modal,
   View,
@@ -12,12 +12,20 @@ import {
   TouchableOpacity,
   StyleSheet,
   Share,
+  Platform,
+  NativeModules,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
+import ViewShot from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import { QrCodeIcon } from './svg/LedgerIcons';
+import { PaymentAppIcon, PaymentAppId } from './PaymentAppSelector';
 import { validateUpiId, buildUpiUri } from '../utils/upi';
 import { runWithoutAutoLock } from '../utils/appLockGuard';
+import { copyTextWithFallback } from '../utils/clipboard';
+import { useApp } from '../context/AppContext';
 import { BlurredModalBackdrop } from './BlurredModalBackdrop';
+import { PastelBackdrop } from './PastelBackdrop';
 
 interface UpiQrModalProps {
   visible: boolean;
@@ -34,7 +42,10 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
   name = 'KhataCircle User',
   amount,
 }) => {
+  const { colors, isDarkMode, themeMode } = useApp();
   const [copied, setCopied] = useState(false);
+  const [isSharingImage, setIsSharingImage] = useState(false);
+  const qrShotRef = useRef<React.ComponentRef<typeof ViewShot> | null>(null);
 
   if (!upiId) return null;
 
@@ -42,6 +53,17 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
   const cleanUpi = validation.sanitizedUpiId;
   const cleanName = (name || 'KhataCircle User').trim();
   const pspMetadata = validation.pspMetadata;
+
+  const matchedAppId: PaymentAppId | null = (() => {
+    const label = (pspMetadata?.bankOrAppName || '').toLowerCase();
+    if (label.includes('google pay') || label.includes('gpay')) return 'gpay';
+    if (label.includes('phonepe')) return 'phonepe';
+    if (label.includes('paytm')) return 'paytm';
+    if (label.includes('bhim')) return 'bhim';
+    if (label.includes('cred')) return 'cred';
+    if (label.includes('amazon')) return 'amazonpay';
+    return null;
+  })();
 
   const { uri: upiUri } = validation.isValid
     ? buildUpiUri({
@@ -52,10 +74,60 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
     : { uri: null };
 
   const handleShare = async () => {
+    const shareText = amount && amount > 0
+      ? `Pay ₹${amount.toFixed(2)} to ${cleanName} via UPI: ${cleanUpi}\nLink: ${upiUri}`
+      : `Pay to ${cleanName} via UPI: ${cleanUpi}\nLink: ${upiUri}`;
+
+    if (Platform.OS !== 'web' && validation.isValid && qrShotRef.current?.capture) {
+      setIsSharingImage(true);
+      try {
+        const uri = await qrShotRef.current.capture();
+        if (uri) {
+          if (NativeModules.RNShare) {
+            // eslint-disable-next-line @typescript-eslint/no-var-requires
+            const RNShare = require('react-native-share').default;
+            await runWithoutAutoLock(() =>
+              RNShare.open({
+                title: `Pay ${cleanName}`,
+                message: shareText,
+                url: uri,
+                type: 'image/png',
+              })
+            );
+            return;
+          }
+          if (Platform.OS === 'ios') {
+            await runWithoutAutoLock(() =>
+              Share.share({
+                message: shareText,
+                url: uri,
+              })
+            );
+            return;
+          }
+          const canShare = await Sharing.isAvailableAsync();
+          if (canShare) {
+            await runWithoutAutoLock(() =>
+              Sharing.shareAsync(uri, {
+                mimeType: 'image/png',
+                dialogTitle: `Share ${cleanName}'s UPI QR`,
+              })
+            );
+            return;
+          }
+        }
+      } catch {
+        // User cancelled or share failed; do not open a second fallback dialog if native share was shown
+        return;
+      } finally {
+        setIsSharingImage(false);
+      }
+    }
+
     try {
       await runWithoutAutoLock(() =>
         Share.share({
-          message: `Pay to ${cleanName} via UPI: ${cleanUpi}\nLink: ${upiUri}`,
+          message: shareText,
         })
       );
     } catch {
@@ -64,6 +136,7 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
   };
 
   const handleCopy = () => {
+    void copyTextWithFallback(cleanUpi);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -77,111 +150,146 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
     >
       <View style={[styles.backdrop, { backgroundColor: 'transparent' }]}>
         <BlurredModalBackdrop />
-        <View style={styles.modalCard}>
+        <View
+          style={[
+            styles.modalCard,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: themeMode === 'pastel' ? '#A5B4FC' : colors.borderSubtle,
+              borderWidth: 1,
+              overflow: 'hidden',
+            },
+          ]}
+        >
+          <PastelBackdrop />
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerTitleRow}>
-              <QrCodeIcon size={22} color="#4F46E5" />
-              <Text style={styles.headerTitle}>UPI Payment QR</Text>
+              <QrCodeIcon size={22} color={colors.brandPrimary} />
+              <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>UPI Payment QR</Text>
             </View>
             <TouchableOpacity
-              style={styles.closeBtn}
+              style={[styles.closeBtn, { backgroundColor: colors.surface2 }]}
               onPress={onClose}
               activeOpacity={0.7}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <Text style={styles.closeBtnText}>✕</Text>
+              <Text style={[styles.closeBtnText, { color: colors.inkSecondary }]}>✕</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Payee Info */}
-          <View style={styles.payeeInfo}>
-            <Text style={styles.payeeName} numberOfLines={1}>
-              {cleanName}
-            </Text>
-            {validation.isValid ? (
-              <TouchableOpacity
-                style={styles.upiPill}
-                onPress={handleCopy}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.upiPillText}>{cleanUpi}</Text>
-                <Text style={styles.copyBadge}>{copied ? '✓ Copied' : '📋'}</Text>
-              </TouchableOpacity>
+          {/* Capturable QR Card (Payee + UPI + Amount + QR + Supported Apps) */}
+          <ViewShot
+            ref={qrShotRef}
+            options={{ format: 'png', quality: 1.0 }}
+            style={{
+              width: '100%',
+              alignItems: 'center',
+              backgroundColor: colors.surface1,
+              paddingVertical: 6,
+              paddingHorizontal: 4,
+              borderRadius: 16,
+            }}
+          >
+            {/* Payee Info */}
+            <View style={styles.payeeInfo}>
+              <Text style={[styles.payeeName, { color: colors.inkPrimary }]} numberOfLines={1}>
+                {cleanName}
+              </Text>
+              {validation.isValid ? (
+                <TouchableOpacity
+                  style={[styles.upiPill, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+                  onPress={handleCopy}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.upiPillText, { color: colors.brandPrimary }]}>{cleanUpi}</Text>
+                  <Text style={[styles.copyBadge, { color: colors.inkTertiary }]}>{copied ? '✓ Copied' : '📋'}</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {pspMetadata && (
+                <View style={[styles.pspBadge, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                  {matchedAppId ? <PaymentAppIcon id={matchedAppId} size={14} /> : null}
+                  <Text style={[styles.pspBadgeText, { color: colors.brandPrimary }]}>
+                    {matchedAppId ? pspMetadata.bankOrAppName : `⚡ ${pspMetadata.bankOrAppName}`}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Amount Badge */}
+            {amount && amount > 0 && validation.isValid ? (
+              <View style={[styles.amountBadge, { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary }]}>
+                <Text style={[styles.amountLabel, { color: isDarkMode ? colors.assetPrimary : colors.assetDark }]}>
+                  Requested Amount
+                </Text>
+                <Text style={[styles.amountValue, { color: isDarkMode ? colors.assetPrimary : colors.assetDark }]}>
+                  ₹{amount.toFixed(2)}
+                </Text>
+              </View>
             ) : null}
 
-            {pspMetadata && (
-              <View style={styles.pspBadge}>
-                <Text style={styles.pspBadgeText}>⚡ {pspMetadata.bankOrAppName}</Text>
-              </View>
-            )}
-          </View>
+            {/* The QR Code Container (white inner quietZone for reliable camera scanning) */}
+            <View style={[styles.qrWrapper, { borderColor: colors.borderSubtle }]}>
+              {validation.isValid && upiUri ? (
+                <View style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
+                  <QRCode
+                    value={upiUri}
+                    size={200}
+                    ecl="H"
+                    enableLinearGradient
+                    linearGradient={['#0F172A', '#312E81']}
+                    backgroundColor="#FFFFFF"
+                    quietZone={10}
+                  />
+                  <View style={styles.qrCenterBadge}>
+                    <Text style={styles.qrCenterBadgeText}>₹</Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={{ padding: 20, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 32, marginBottom: 8 }}>⚠️</Text>
+                  <Text style={{ fontSize: 16, fontWeight: '700', color: colors.liabilityPrimary, marginBottom: 4 }}>
+                    Invalid UPI ID
+                  </Text>
+                  <Text style={{ fontSize: 13, color: colors.inkSecondary, textAlign: 'center' }}>
+                    {validation.error || 'Please configure a valid UPI ID (e.g. name@okhdfcbank).'}
+                  </Text>
+                </View>
+              )}
+            </View>
 
-          {/* Amount Badge (Optional) */}
-          {amount && amount > 0 && validation.isValid ? (
-            <View style={styles.amountBadge}>
-              <Text style={styles.amountLabel}>Requested Amount</Text>
-              <Text style={styles.amountValue}>₹{amount.toFixed(2)}</Text>
+            {/* Supported Apps Reassurance */}
+            <Text style={[styles.supportedAppsTitle, { color: colors.inkTertiary }]}>
+              Scan with any UPI app to pay directly
+            </Text>
+            <View style={styles.appsRow}>
+              {(['gpay', 'phonepe', 'paytm', 'bhim', 'cred'] as PaymentAppId[]).map((appId) => (
+                <View
+                  key={appId}
+                  style={[styles.appChip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}
+                >
+                  <PaymentAppIcon id={appId} size={18} />
+                </View>
+              ))}
             </View>
-          ) : null}
+          </ViewShot>
 
-          {/* The QR Code Container */}
-          <View style={styles.qrWrapper}>
-            {validation.isValid && upiUri ? (
-              <QRCode
-                value={upiUri}
-                size={200}
-                color="#0F172A"
-                backgroundColor="#FFFFFF"
-                quietZone={10}
-              />
-            ) : (
-              <View style={{ padding: 20, alignItems: 'center' }}>
-                <Text style={{ fontSize: 32, marginBottom: 8 }}>⚠️</Text>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: '#B91C1C', marginBottom: 4 }}>
-                  Invalid UPI ID
-                </Text>
-                <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center' }}>
-                  {validation.error || 'Please configure a valid UPI ID (e.g. name@okhdfcbank).'}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* Supported Apps Reassurance */}
-          <Text style={styles.supportedAppsTitle}>
-            Scan with any UPI app to pay directly
-          </Text>
-          <View style={styles.appsRow}>
-            <View style={styles.appChip}>
-              <Text style={styles.appChipText}>GPay</Text>
-            </View>
-            <View style={styles.appChip}>
-              <Text style={styles.appChipText}>PhonePe</Text>
-            </View>
-            <View style={styles.appChip}>
-              <Text style={styles.appChipText}>Paytm</Text>
-            </View>
-            <View style={styles.appChip}>
-              <Text style={styles.appChipText}>BHIM</Text>
-            </View>
-            <View style={styles.appChip}>
-              <Text style={styles.appChipText}>CRED</Text>
-            </View>
-          </View>
-
-          {/* Action Buttons */}
+          {/* Action Buttons (asymmetric diagonal geometry) */}
           <View style={styles.actionsRow}>
             <TouchableOpacity
-              style={styles.shareBtn}
+              style={[styles.shareBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
               onPress={handleShare}
+              disabled={isSharingImage}
               activeOpacity={0.8}
             >
-              <Text style={styles.shareBtnText}>Share Details</Text>
+              <Text style={[styles.shareBtnText, { color: colors.inkPrimary }]}>
+                {isSharingImage ? 'Preparing...' : Platform.OS !== 'web' && validation.isValid ? 'Share QR Card' : 'Share Details'}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.doneBtn}
+              style={[styles.doneBtn, { backgroundColor: colors.brandPrimary }]}
               onPress={onClose}
               activeOpacity={0.8}
             >
@@ -323,6 +431,22 @@ const styles = StyleSheet.create({
     elevation: 3,
     marginBottom: 14,
   },
+  qrCenterBadge: {
+    position: 'absolute',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#4F46E5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrCenterBadgeText: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#4F46E5',
+  },
   supportedAppsTitle: {
     fontSize: 11.5,
     fontWeight: '600',
@@ -354,9 +478,12 @@ const styles = StyleSheet.create({
   shareBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 12,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
     backgroundColor: '#F8FAFC',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
@@ -369,7 +496,10 @@ const styles = StyleSheet.create({
   doneBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 12,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
     backgroundColor: '#4F46E5',
     alignItems: 'center',
     justifyContent: 'center',

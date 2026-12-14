@@ -4,7 +4,7 @@
  * Features quick-add chips, clean 3x4 number grid, and direct save action.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
@@ -32,7 +32,28 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 8);
 
+  const [pendingLeft, setPendingLeft] = useState<number | null>(null);
+  const [pendingOp, setPendingOp] = useState<'+' | '-' | '×' | null>(null);
+  const [resetOnNextDigit, setResetOnNextDigit] = useState(false);
+
+  const formatCalcResult = (val: number): string => {
+    const safe = Math.max(0, Math.round(val * 100) / 100);
+    return Number.isInteger(safe) ? safe.toString() : safe.toFixed(2).replace(/\.?0+$/, '');
+  };
+
+  const evaluatePending = (left: number, op: '+' | '-' | '×', right: number): number => {
+    if (op === '+') return left + right;
+    if (op === '-') return Math.max(0, left - right);
+    return left * right;
+  };
+
   const handleDigit = (digit: string) => {
+    if (resetOnNextDigit) {
+      setResetOnNextDigit(false);
+      onChangeAmount(digit === '.' ? '0.' : digit);
+      return;
+    }
+
     if (digit === '.') {
       if (amountString.includes('.')) return;
       onChangeAmount((amountString || '0') + '.');
@@ -56,7 +77,40 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
     onChangeAmount(amountString + digit);
   };
 
+  const handleOperator = (op: '+' | '-' | '×') => {
+    const current = parseFloat(amountString || '0') || 0;
+    if (pendingLeft !== null && pendingOp && !resetOnNextDigit) {
+      const res = evaluatePending(pendingLeft, pendingOp, current);
+      onChangeAmount(formatCalcResult(res));
+      setPendingLeft(res);
+    } else {
+      setPendingLeft(current);
+    }
+    setPendingOp(op);
+    setResetOnNextDigit(true);
+  };
+
+  const handleEquals = () => {
+    if (pendingLeft === null || !pendingOp) return;
+    const current = parseFloat(amountString || '0') || 0;
+    const res = evaluatePending(pendingLeft, pendingOp, current);
+    onChangeAmount(formatCalcResult(res));
+    setPendingLeft(null);
+    setPendingOp(null);
+    setResetOnNextDigit(true);
+  };
+
+  const handleClear = () => {
+    setPendingLeft(null);
+    setPendingOp(null);
+    setResetOnNextDigit(false);
+    onChangeAmount('0');
+  };
+
   const handleBackspace = () => {
+    if (resetOnNextDigit) {
+      setResetOnNextDigit(false);
+    }
     if (amountString.length <= 1) {
       onChangeAmount('0');
     } else {
@@ -67,14 +121,14 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
   const handleQuickAdd = (addRupees: number) => {
     const current = parseFloat(amountString || '0') || 0;
     const next = current + addRupees;
-    onChangeAmount(next.toString());
+    onChangeAmount(formatCalcResult(next));
   };
 
   const numpadRows = [
-    ['1', '2', '3'],
-    ['4', '5', '6'],
-    ['7', '8', '9'],
-    ['.', '0', '⌫'],
+    ['1', '2', '3', '+'],
+    ['4', '5', '6', '-'],
+    ['7', '8', '9', '×'],
+    ['.', '0', '⌫', '='],
   ];
 
   const parsedAmount = parseFloat(amountString || '0') || 0;
@@ -144,7 +198,7 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
         )}
         <TouchableOpacity
           style={[styles.chip, { backgroundColor: colors.liabilityBg, borderColor: colors.borderSubtle }]}
-          onPress={() => onChangeAmount('0')}
+          onPress={handleClear}
           activeOpacity={0.6}
         >
           <Text style={[styles.chipText, { color: colors.liabilityPrimary }]}>Clear</Text>
@@ -169,29 +223,74 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
         ) : null}
       </View>
 
-      {/* Compact 3x4 Number Grid */}
+      {/* Active Calculator Expression Pill */}
+      {pendingLeft !== null && pendingOp && (
+        <View style={[styles.calcExprRow, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.calcExprText, { color: colors.inkSecondary }]} numberOfLines={1}>
+            {formatCalcResult(pendingLeft)} {pendingOp} {resetOnNextDigit ? '' : amountString}
+          </Text>
+          <Text style={[styles.calcExprHint, { color: colors.brandPrimary }]}>Tap = to apply</Text>
+        </View>
+      )}
+
+      {/* Compact 4x4 Calculator & Number Grid */}
       <View style={styles.grid}>
         {numpadRows.map((row, rIdx) => (
           <View key={rIdx} style={styles.row}>
             {row.map((btn) => {
               const isBackspace = btn === '⌫';
+              const isOp = btn === '+' || btn === '-' || btn === '×';
+              const isEquals = btn === '=';
+              const isActiveOp = isOp && pendingOp === btn;
+
               return (
                 <TouchableOpacity
                   key={btn}
                   style={[
                     styles.button,
                     {
-                      backgroundColor: isBackspace ? colors.liabilityBg : colors.surface2,
-                      borderColor: isBackspace ? `${colors.liabilityPrimary}35` : colors.borderSubtle,
+                      backgroundColor: isEquals
+                        ? pendingOp
+                          ? colors.assetPrimary
+                          : colors.brandPrimary
+                        : isActiveOp
+                        ? colors.brandPrimary
+                        : isOp
+                        ? colors.brandTint
+                        : isBackspace
+                        ? colors.liabilityBg
+                        : colors.surface2,
+                      borderColor: isEquals
+                        ? pendingOp
+                          ? colors.assetPrimary
+                          : colors.brandPrimary
+                        : isOp
+                        ? `${colors.brandPrimary}45`
+                        : isBackspace
+                        ? `${colors.liabilityPrimary}35`
+                        : colors.borderSubtle,
                     },
                   ]}
-                  onPress={() => (isBackspace ? handleBackspace() : handleDigit(btn))}
+                  onPress={() => {
+                    if (isBackspace) handleBackspace();
+                    else if (isOp) handleOperator(btn as '+' | '-' | '×');
+                    else if (isEquals) handleEquals();
+                    else handleDigit(btn);
+                  }}
                   activeOpacity={0.5}
                 >
                   <Text
                     style={[
                       styles.buttonText,
-                      { color: isBackspace ? colors.liabilityPrimary : colors.inkPrimary },
+                      {
+                        color: isEquals || isActiveOp
+                          ? '#FFFFFF'
+                          : isOp
+                          ? colors.brandPrimary
+                          : isBackspace
+                          ? colors.liabilityPrimary
+                          : colors.inkPrimary,
+                      },
                     ]}
                   >
                     {btn}
@@ -211,7 +310,13 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
           parsedAmount <= 0 && styles.saveButtonDisabled,
         ]}
         disabled={parsedAmount <= 0 || isSubmitting}
-        onPress={onSave}
+        onPress={() => {
+          if (pendingLeft !== null && pendingOp) {
+            handleEquals();
+          } else {
+            onSave();
+          }
+        }}
         activeOpacity={0.8}
       >
         <Text style={styles.saveButtonText}>
@@ -265,6 +370,24 @@ const styles = StyleSheet.create({
   },
   grid: {
     marginBottom: 8,
+  },
+  calcExprRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 6,
+  },
+  calcExprText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  calcExprHint: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   row: {
     flexDirection: 'row',

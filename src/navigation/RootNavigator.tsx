@@ -20,6 +20,7 @@ import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { HomeDashboardScreen } from '../screens/HomeDashboardScreen';
 import { CustomerDetailScreen } from '../screens/CustomerDetailScreen';
 import { CustomerRecycleBinScreen } from '../screens/CustomerRecycleBinScreen';
+import { UnifiedRecycleBinScreen } from '../screens/UnifiedRecycleBinScreen';
 import { CustomerAnalyticsScreen } from '../screens/CustomerAnalyticsScreen';
 import { AddCustomerScreen } from '../screens/AddCustomerScreen';
 import { AddTransactionScreen } from '../screens/AddTransactionScreen';
@@ -48,11 +49,13 @@ import { RestoreBackupScreen } from '../screens/RestoreBackupScreen';
 import { AppLockScreen } from '../screens/AppLockScreen';
 import { NotificationCenterScreen } from '../screens/NotificationCenterScreen';
 import { FeaturesGuideScreen } from '../screens/FeaturesGuideScreen';
+import { PrivacyPolicyScreen } from '../screens/PrivacyPolicyScreen';
+import { ShoppingListScreen } from '../screens/ShoppingListScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
-  const { app, colors } = useApp();
+  const { app, colors, t } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const backgroundAtRef = useRef<number | null>(null);
 
@@ -156,6 +159,11 @@ export const RootNavigator: React.FC = () => {
         name="CustomerRecycleBin"
         component={CustomerRecycleBinScreen}
         options={{ title: 'Bin' }}
+      />
+      <Stack.Screen
+        name="UnifiedRecycleBin"
+        component={UnifiedRecycleBinScreen}
+        options={{ title: 'Recycle Bin' }}
       />
       <Stack.Screen
         name="CustomerAnalytics"
@@ -298,22 +306,32 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen
         name="NotificationCenter"
         component={NotificationCenterScreen}
-        options={{ title: 'Notifications' }}
+        options={{ title: t('nav.notifications') }}
+      />
+      <Stack.Screen
+        name="ShoppingList"
+        component={ShoppingListScreen}
+        options={{ title: t('shopping.title') }}
       />
       <Stack.Screen
         name="Settings"
         component={SettingsScreen}
-        options={{ title: 'Settings' }}
+        options={{ title: t('settings.title') }}
       />
       <Stack.Screen
         name="FeaturesGuide"
         component={FeaturesGuideScreen}
-        options={{ title: 'KhataCircle Features' }}
+        options={{ title: t('nav.featuresGuide') }}
+      />
+      <Stack.Screen
+        name="PrivacyPolicy"
+        component={PrivacyPolicyScreen}
+        options={{ title: 'Privacy Policy' }}
       />
       <Stack.Screen
         name="BackupRecovery"
         component={BackupRecoveryScreen}
-        options={{ title: 'Backup & Recovery' }}
+        options={{ title: t('nav.backupRecovery') }}
       />
       <Stack.Screen
         name="RestoreBackup"

@@ -12,6 +12,7 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
+  TextInput,
   StyleSheet,
   ActivityIndicator,
   Alert,
@@ -20,6 +21,7 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { ZeroCyclePreview } from '../services/ZeroCycleEngine';
 import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
@@ -31,9 +33,10 @@ export const ZeroCycleModalScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { groupId } = route.params;
-  const { app, profile, syncNow } = useApp();
+  const { app, profile, syncNow, colors, themeMode } = useApp();
 
   const [preview, setPreview] = useState<ZeroCyclePreview | null>(null);
+  const [customCycleName, setCustomCycleName] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isExecuting, setIsExecuting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -79,6 +82,7 @@ export const ZeroCycleModalScreen: React.FC = () => {
         groupId,
         closedByProfileId: profile.id,
         allowUnsynced,
+        customCycleTitle: customCycleName.trim() || undefined,
       });
 
       navigation.replace('CycleClosedConfirmation', { cycleId: result.archivedCycleId });
@@ -92,18 +96,18 @@ export const ZeroCycleModalScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={styles.darkContainer}>
-        <ActivityIndicator size="large" color={theme.colors.light.zeroRadiant} />
+      <View style={[styles.darkContainer, { backgroundColor: colors.canvas }]}>
+        <ActivityIndicator size="large" color={colors.zeroRadiant} />
       </View>
     );
   }
 
   if (!preview) {
     return (
-      <View style={styles.darkContainer}>
-        <Text style={styles.errorText}>Unable to load active cycle information.</Text>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtnText}>Go Back</Text>
+      <View style={[styles.darkContainer, { backgroundColor: colors.canvas }]}>
+        <Text style={[styles.errorText, { color: colors.liabilityPrimary }]}>Unable to load active cycle information.</Text>
+        <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.surface2 }]} onPress={() => navigation.goBack()}>
+          <Text style={[styles.backBtnText, { color: colors.inkPrimary }]}>Go Back</Text>
         </TouchableOpacity>
       </View>
     );
@@ -112,31 +116,68 @@ export const ZeroCycleModalScreen: React.FC = () => {
   const hasUnsynced = preview.hasUnsyncedChanges;
 
   return (
-    <ScrollView style={styles.darkContainer} contentContainerStyle={styles.content}>
-      {/* Obsidian Ceremony Card */}
-      <View style={styles.ceremonyCard}>
-        <View style={styles.iconCircle}>
-          <Text style={styles.ceremonyIcon}>⟳</Text>
+    <View style={[styles.darkContainer, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
+      {/* Ceremony Card */}
+      <View
+        style={[
+          styles.ceremonyCard,
+          { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
+        ]}
+      >
+        <View
+          style={[
+            styles.iconCircle,
+            { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary },
+          ]}
+        >
+          <Text style={[styles.ceremonyIcon, { color: colors.brandPrimary }]}>⟳</Text>
         </View>
 
-        <Text style={[styles.title, { fontFamily: theme.typography.fonts.headingBold }]}>
+        <Text style={[styles.title, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
           Close & Zero This Cycle?
         </Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.subtitle, { color: colors.inkSecondary }]}>
           This will finalize {preview.currentCycle.cycleTitle} and initialize a fresh slate starting at ₹0.00.
         </Text>
 
+        {/* Custom Cycle Name */}
+        <View style={styles.nameInputWrap}>
+          <Text style={[styles.nameInputLabel, { color: colors.inkSecondary }]}>CYCLE NAME</Text>
+          <TextInput
+            style={[
+              styles.nameInput,
+              {
+                backgroundColor: colors.surface2,
+                borderColor: colors.borderSubtle,
+                color: colors.inkPrimary,
+              },
+            ]}
+            placeholder={`e.g. Goa Trip, Nov Rent (Default: ${preview.currentCycle.cycleTitle.replace(/\s*\(Active\)\s*$/i, '')})`}
+            placeholderTextColor={colors.inkTertiary}
+            value={customCycleName}
+            onChangeText={setCustomCycleName}
+            maxLength={48}
+          />
+        </View>
+
         {/* Financial Summary */}
-        <View style={styles.summaryBox}>
+        <View
+          style={[
+            styles.summaryBox,
+            { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+          ]}
+        >
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total Cycle Spending</Text>
-            <Text style={styles.summaryValue}>
+            <Text style={[styles.summaryLabel, { color: colors.inkSecondary }]}>Total Cycle Spending</Text>
+            <Text style={[styles.summaryValue, { color: colors.inkPrimary }]}>
               {formatCurrency(preview.balances.totalSpendingRupees)}
             </Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Pending Debts to Settle</Text>
-            <Text style={styles.summaryValue}>
+            <Text style={[styles.summaryLabel, { color: colors.inkSecondary }]}>Pending Debts to Settle</Text>
+            <Text style={[styles.summaryValue, { color: colors.inkPrimary }]}>
               {preview.settlementInstructions.length} transfer{preview.settlementInstructions.length === 1 ? '' : 's'}
             </Text>
           </View>
@@ -168,20 +209,20 @@ export const ZeroCycleModalScreen: React.FC = () => {
         {/* Certified Commitments */}
         <View style={styles.commitmentsList}>
           <View style={styles.commitmentRow}>
-            <Text style={styles.checkIcon}>✓</Text>
-            <Text style={styles.commitmentText}>
+            <Text style={[styles.checkIcon, { color: colors.assetPrimary }]}>✓</Text>
+            <Text style={[styles.commitmentText, { color: colors.inkSecondary }]}>
               All balances permanently archived in certified ledger history
             </Text>
           </View>
           <View style={styles.commitmentRow}>
-            <Text style={styles.checkIcon}>✓</Text>
-            <Text style={styles.commitmentText}>
+            <Text style={[styles.checkIcon, { color: colors.assetPrimary }]}>✓</Text>
+            <Text style={[styles.commitmentText, { color: colors.inkSecondary }]}>
               Cycle #{preview.currentCycle.cycleNumber + 1} starts fresh at ₹0.00
             </Text>
           </View>
           <View style={styles.commitmentRow}>
-            <Text style={styles.checkIcon}>✓</Text>
-            <Text style={styles.commitmentText}>
+            <Text style={[styles.checkIcon, { color: colors.assetPrimary }]}>✓</Text>
+            <Text style={[styles.commitmentText, { color: colors.inkSecondary }]}>
               Past receipts, notes, and locations are preserved and immutable
             </Text>
           </View>
@@ -203,38 +244,41 @@ export const ZeroCycleModalScreen: React.FC = () => {
                 )}
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.cancelBtn}
+                style={[styles.cancelBtn, { backgroundColor: colors.surface2 }]}
                 onPress={() => navigation.goBack()}
                 disabled={isExecuting}
               >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
+                <Text style={[styles.cancelBtnText, { color: colors.inkSecondary }]}>Cancel</Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
               <TouchableOpacity
-                style={styles.zeroConfirmBtn}
+                style={[styles.zeroConfirmBtn, { backgroundColor: colors.brandPrimary }]}
                 onPress={() => handleExecuteZero(false)}
                 disabled={isExecuting}
               >
                 {isExecuting ? (
-                  <ActivityIndicator color="#090D16" />
+                  <ActivityIndicator color={themeMode === 'walnut' ? colors.canvas : '#FFFFFF'} />
                 ) : (
-                  <Text style={styles.zeroConfirmBtnText}>Confirm & Zero Cycle</Text>
+                  <Text style={[styles.zeroConfirmBtnText, { color: themeMode === 'walnut' ? colors.canvas : '#FFFFFF' }]}>
+                    Confirm & Zero Cycle
+                  </Text>
                 )}
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.cancelBtn}
+                style={[styles.cancelBtn, { backgroundColor: colors.surface2 }]}
                 onPress={() => navigation.goBack()}
                 disabled={isExecuting}
               >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
+                <Text style={[styles.cancelBtnText, { color: colors.inkSecondary }]}>Cancel</Text>
               </TouchableOpacity>
             </>
           )}
         </View>
       </View>
     </ScrollView>
+    </View>
   );
 };
 
@@ -300,6 +344,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 20,
+  },
+  nameInputWrap: {
+    width: '100%',
+    marginBottom: 16,
+  },
+  nameInputLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94A3B8',
+    letterSpacing: 0.6,
+    marginBottom: 6,
+  },
+  nameInput: {
+    width: '100%',
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: '#F8FAFC',
   },
   summaryBox: {
     width: '100%',

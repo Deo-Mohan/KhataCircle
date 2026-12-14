@@ -59,6 +59,7 @@ export type RootStackParamList = {
   // Backup & Recovery
   BackupRecovery: undefined;
   RestoreBackup: undefined;
+  UnifiedRecycleBin: undefined;
 
   // History & Reports
   MonthlyHistory: undefined;
@@ -70,7 +71,9 @@ export type RootStackParamList = {
   // Security & App Lock
   AppLockScreen: { mode: 'unlock' | 'setup' | 'change' };
   FeaturesGuide: undefined;
+  PrivacyPolicy: undefined;
   Settings: undefined;
   NotificationCenter: undefined;
+  ShoppingList: undefined;
 };
 

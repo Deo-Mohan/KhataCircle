@@ -51,7 +51,11 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
     );
   }
 
-  const formatEditHeader = (editedAtStr: string, index: number) => {
+  const sortedEdits = [...edits].sort(
+    (a, b) => new Date(b.editedAt).getTime() - new Date(a.editedAt).getTime()
+  );
+
+  const formatEditHeader = (editedAtStr: string, editNumber: number) => {
     try {
       const d = new Date(editedAtStr);
       const day = d.getDate();
@@ -64,9 +68,9 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
       hours = hours % 12;
       hours = hours ? hours : 12;
 
-      return `Edit ${index + 1} at ${hours}:${minutes} ${ampm} ${day} ${month}`;
+      return `Edit ${editNumber} at ${hours}:${minutes} ${ampm} ${day} ${month}`;
     } catch {
-      return `Edit ${index + 1}`;
+      return `Edit ${editNumber}`;
     }
   };
 
@@ -99,19 +103,28 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
 
   return (
     <View style={styles.container}>
-      {edits.map((edit, idx) => {
-        // Compute which fields were actually edited
+      {sortedEdits.map((edit, idx) => {
+        const editNumber = sortedEdits.length - idx;
+        const newerEdit = idx > 0 ? sortedEdits[idx - 1] : null;
+        const afterAmount =
+          newerEdit && newerEdit.previousAmount !== undefined ? newerEdit.previousAmount : currAmount;
+        const afterType = newerEdit?.previousType || currentTx.type;
+        const afterDate = newerEdit?.previousDate || currDate;
+        const afterNote =
+          newerEdit && newerEdit.previousNote !== undefined ? newerEdit.previousNote : currNote;
+
+        // Compute which fields were actually edited in THIS snapshot
         const amountChanged =
           edit.previousAmount !== undefined &&
-          (edit.previousAmount !== currAmount || (edit.previousType && currentTx.type && edit.previousType !== currentTx.type));
+          (edit.previousAmount !== afterAmount || (edit.previousType && afterType && edit.previousType !== afterType));
 
         const dateChanged =
           Boolean(edit.previousDate) &&
-          new Date(edit.previousDate!).getTime() !== new Date(currDate).getTime();
+          new Date(edit.previousDate!).getTime() !== new Date(afterDate).getTime();
 
         const noteChanged =
           edit.previousNote !== undefined &&
-          (edit.previousNote || '').trim() !== currNote.trim();
+          (edit.previousNote || '').trim() !== afterNote.trim();
 
         const billDeleted = Boolean(edit.billsDeleted);
 
@@ -128,7 +141,7 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
           >
             {/* Header: e.g. Edit 1 at 10:00 am 27 Nov */}
             <View style={[styles.sectionHeaderRow, { backgroundColor: colors.surface2, borderBottomColor: colors.borderSubtle }]}>
-              <Text style={[styles.sectionTitleText, { color: colors.inkPrimary }]}>{formatEditHeader(edit.editedAt, idx)}</Text>
+              <Text style={[styles.sectionTitleText, { color: colors.inkPrimary }]}>{formatEditHeader(edit.editedAt, editNumber)}</Text>
               <Text
                 style={[
                   styles.versionBadge,
@@ -138,7 +151,7 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
                   },
                 ]}
               >
-                Snapshot #{idx + 1}
+                Snapshot #{editNumber}
               </Text>
             </View>
 
@@ -165,10 +178,10 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
                   </View>
                   <View style={[styles.nowCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}>
                     <Text style={[styles.nowValueText, { color: nowTextColor }]}>
-                      {formatCurrency(currAmount)}
+                      {formatCurrency(afterAmount)}
                     </Text>
-                    {currentTx.type ? (
-                      <Text style={[styles.subTypeText, { color: colors.inkTertiary }]}>{currentTx.type.toUpperCase()}</Text>
+                    {afterType ? (
+                      <Text style={[styles.subTypeText, { color: colors.inkTertiary }]}>{afterType.toUpperCase()}</Text>
                     ) : null}
                   </View>
                   <View style={[styles.prevCol, { backgroundColor: colors.surface1 }]}>
@@ -189,7 +202,7 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
                   </View>
                   <View style={[styles.nowCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}>
                     <Text style={[styles.nowValueText, { color: nowTextColor }]}>
-                      {formatDateDisplay(currDate)}
+                      {formatDateDisplay(afterDate)}
                     </Text>
                   </View>
                   <View style={[styles.prevCol, { backgroundColor: colors.surface1 }]}>
@@ -201,12 +214,12 @@ export const EditHistoryTable: React.FC<EditHistoryTableProps> = ({ edits, curre
               )}
 
               {showNote && (() => {
-                const currMeta = extractTransactionMetaFromNote(currNote);
+                const currMeta = extractTransactionMetaFromNote(afterNote);
                 const prevMeta = extractTransactionMetaFromNote(edit.previousNote || '');
                 return (
                   <View style={[styles.tableRow, { borderBottomColor: colors.borderSubtle }]}>
                     <View style={[styles.fieldCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface2 }]}>
-                      <Text style={[styles.fieldNameText, { color: colors.inkSecondary }]}>Note / Description</Text>
+                      <Text style={[styles.fieldNameText, { color: colors.inkSecondary }]}>Note</Text>
                     </View>
                     <View style={[styles.nowCol, { borderRightColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>

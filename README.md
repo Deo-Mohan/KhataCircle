@@ -89,27 +89,28 @@ flowchart LR
 
 ### Personal Khata & Group Workflows
 - **You Gave ₹ / You Got ₹** tracking with automatic running balances.
-- **Fast Numpad & Frequent Amounts:** Custom calculator keypad with `+₹100`, `+₹500`, `+₹1,000` chips, learned frequent amounts, `▾` hide button, and tap-outside dismissal.
+- **Fast Numpad & Quick Calculator:** Custom calculator keypad with `+`, `-`, `×`, `=`, `+₹100`, `+₹500`, `+₹1,000` chips, learned frequent amounts, `▾` hide button, and tap-outside dismissal.
 - **Payment Mode Icons:** Tag entries with **Cash, GPay, PhonePe, Paytm, BHIM, CRED, Amazon Pay, or Bank / Card** — rendered as crisp icons across ledgers, analytics, edit history, and recycle bins.
 - **Exact Date & Time Picker:** Adjust entry date, hour, minute, and AM/PM with full timestamp visibility in details and edit history.
-- **Edit History (`Edited ℹ️`)** audit trail showing theme-aware NOW vs PREV comparison tables with previous amounts, notes, payment icons, and timestamps.
+- **Edit History (`Edited`):** Minimal WhatsApp-style `Edited` label at the bottom of cards opening theme-aware chronological NOW vs PREV snapshots with payment icons and timestamps.
 - **Recurring Bills (`🔁`):** Automate repeating group bills (rent, Wi-Fi, utilities) on weekly, monthly, or yearly schedules.
 - **1-Tap Settle Full Balance** button to pre-fill `"Full Settlement"` in one tap.
 - **Calculated Till Checkpoint (`⚡`)** to mark verified balance milestones and filter newer entries.
-- **Customer Receipt & Bill Photo Gallery** (`🖼️ Bills`) to browse all attached receipt images and PDFs with dates and payment icons.
-- **Bidirectional Swipe Actions:** Swipe right on transactions to **Edit** or **Calc**; swipe left to move to **Bin**.
-- **Pinning & Recycle Bin:** Pin up to 3 customers/groups at the top; restore deleted entries anytime.
-- **QR Code & Circle Invite Codes:** Share a short Circle Code or QR so members can join from their own device.
-- **3 Themes + Frosted Glass Blur:** Crisp **Light**, warm **Walnut & Linen**, and **Dark** themes with native frosted-glass modal backdrop blur.
+- **Customer Receipt & Bill Photo Gallery (`🖼️ Bills`) & Zoomable Viewer:** Browse attached receipt images and PDFs with `note + date` auto-naming, on-device compression, 2-finger pinch/double-tap zoom (`1x–4x`), Save, and Share.
+- **Offline Shopping List (`🛒`):** Quick checklist with optional price & quantity (defaults to `1`), check-off strikethrough, long-press multi-select delete, and **Uncheck All** from the 3-dot menu.
+- **Instant Ledger Filters, Monthly Cashflow & Double-Entry Guard:** 1-tap `All`, `This Month`, `Cash`, `UPI / Online` filter chips, `THIS MONTH` Gave/Got/Net summary pill, 2-minute duplicate-entry confirmation guard, and a 30-day local backup nudge.
+- **5 Themes + Frosted Glass Blur:** Crisp **Light**, warm **Walnut & Linen**, **Dark**, low-glare **Night Dim**, and 5-color **Pastel Pop** (with ambient mesh backdrop) plus native frosted-glass modal blur.
+- **On-Demand Language Packs:** Built-in **Hinglish** & **English**, plus lightweight (~6 KB) downloadable offline packs for **हिन्दी (Hindi)**, **मराठी (Marathi)**, **ગુજરાતી (Gujarati)**, **தமிழ் (Tamil)**, and **বাংলা (Bengali)** in **Settings → Language**.
 
 ### Privacy, Security & Exports
 | Feature | Details |
 | :--- | :--- |
 | **Privacy Mode (`₹••••`)** | Masks all balances; hold any amount **1s** to peek with a live `5s → 1s` countdown |
+| **Built-in Privacy Policy** | Transparent local-first data & camera/sync policy in **Settings → About KhataCircle** |
 | **App PIN & Biometrics** | 4-digit PIN (PBKDF2-SHA256 + lockout timer) & Fingerprint / Face ID (requires PIN) |
 | **Auto-Lock Timeout** | Re-locks automatically after `Immediate`, `1 min`, or `5 min` in background |
 | **Haptic Feedback** | Tactile feedback on PIN entry, swipe gestures, and privacy peek |
-| **WhatsApp & UPI** | Polite / Short / Formal reminder tones, optional UPI link, & Receive QR |
+| **WhatsApp & UPI** | Polite / Short / Formal reminder tones, tap-to-copy UPI ID, & Shareable PNG UPI QR Card |
 | **Multi-Format Exports** | PDF, CSV, Excel, JSON backup, and Tally XML |
 
 ---

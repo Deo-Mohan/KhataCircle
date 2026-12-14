@@ -108,9 +108,18 @@ export const GlidingTabs: React.FC<GlidingTabsProps> = ({
 
   const resolvedMode: ThemeMode = themeMode || (isDarkMode ? 'dark' : 'light');
   const palette = getThemePalette(resolvedMode);
-  const inactiveColor = resolvedMode === 'dark' ? '#94A3B8' : palette.inkSecondary;
-  const activeColor = resolvedMode === 'walnut' ? palette.canvas : '#FFFFFF';
-  const activePillColor = resolvedMode === 'dark' ? '#4F46E5' : resolvedMode === 'walnut' ? palette.brandPrimary : palette.inkPrimary;
+  const inactiveColor = resolvedMode === 'dark' || resolvedMode === 'dim' ? palette.inkSecondary : palette.inkSecondary;
+  const activeColor = resolvedMode === 'walnut' ? palette.canvas : resolvedMode === 'dim' ? palette.inkPrimary : '#FFFFFF';
+  const activePillColor =
+    resolvedMode === 'dark'
+      ? '#4F46E5'
+      : resolvedMode === 'dim'
+      ? palette.brandPrimary
+      : resolvedMode === 'pastel'
+      ? palette.brandPrimary
+      : resolvedMode === 'walnut'
+      ? palette.brandPrimary
+      : palette.inkPrimary;
   const hasMeasuredActive = Boolean(layouts[activeIndex]);
 
   return (
@@ -118,8 +127,13 @@ export const GlidingTabs: React.FC<GlidingTabsProps> = ({
       style={[
         styles.track,
         {
-          backgroundColor: palette.surface1,
-          borderColor: resolvedMode === 'dark' ? '#374151' : palette.borderBold,
+          backgroundColor: resolvedMode === 'pastel' ? '#EDE9FE' : palette.surface1,
+          borderColor:
+            resolvedMode === 'dark'
+              ? '#374151'
+              : resolvedMode === 'pastel'
+              ? '#A5B4FC'
+              : palette.borderBold,
         },
       ]}
     >

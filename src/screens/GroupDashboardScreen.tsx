@@ -40,12 +40,20 @@ import { BankCapitalAnimation } from '../components/BankCapitalAnimation';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { ShareNetworkIcon, MembersIcon, RecurringRepeatIcon, EditPencilIcon, TrashActionIcon } from '../components/svg/LedgerIcons';
 import { BidirectionalSwipeRow } from '../components/BidirectionalSwipeRow';
+import { showUndoSnackbar } from '../components/UndoSnackbar';
 import { EditHistoryTable } from '../components/EditHistoryTable';
+import {
+  LedgerQuickFilterBar,
+  QuickDateFilter,
+  QuickPaymentFilter,
+  filterLedgerItemsByQuickFilters,
+} from '../components/LedgerQuickFilterBar';
 import { GroupExpense, ExpenseEdit, GroupCategory } from '../types/index';
 import { SettlementEngine } from '../services/SettlementEngine';
 import { ShareCircleStatementModal } from '../components/ShareCircleStatementModal';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { AvatarBadge } from '../components/AvatarBadge';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { theme } from '../utils/theme';
 
 const CATEGORIES: Array<{ key: GroupCategory; label: string; icon: string }> = [
@@ -64,7 +72,7 @@ export const GroupDashboardScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { groupId } = route.params;
-  const { profile, app, colors, isDarkMode, themeMode, privacyMode } = useApp();
+  const { profile, app, colors, isDarkMode, themeMode, privacyMode, t } = useApp();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 8);
 
@@ -81,6 +89,8 @@ export const GroupDashboardScreen: React.FC = () => {
   const [editDescription, setEditDescription] = useState('');
   const [editCycleBudgetStr, setEditCycleBudgetStr] = useState('');
   const [isSavingGroup, setIsSavingGroup] = useState(false);
+  const [quickDateFilter, setQuickDateFilter] = useState<QuickDateFilter>('all');
+  const [quickPaymentFilter, setQuickPaymentFilter] = useState<QuickPaymentFilter>('all');
 
   const handleShowEdits = async (exp: GroupExpense) => {
     if (!app) return;
@@ -138,7 +148,7 @@ export const GroupDashboardScreen: React.FC = () => {
     return `${year}-${month}-${day}`;
   };
 
-  const { group, cycle, members, expenses, participants, balances, isLoading, isRefreshing, reload } =
+  const { group, isPendingApproval, cycle, members, expenses, participants, balances, isLoading, isRefreshing, reload } =
     useGroupWorkspace(groupId);
 
   const handleSwipeDeleteExpense = (exp: GroupExpense) => {
@@ -147,6 +157,13 @@ export const GroupDashboardScreen: React.FC = () => {
       try {
         await app.expenseRepo.softDeleteExpense(exp.id, profile.id, 'Deleted by user');
         await reload();
+        showUndoSnackbar({
+          message: 'Expense moved to Circle Bin',
+          onUndo: async () => {
+            await app.expenseRepo.restoreExpense(exp.id);
+            await reload();
+          },
+        });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to move expense to Bin';
         if (Platform.OS === 'web') {
@@ -316,12 +333,19 @@ export const GroupDashboardScreen: React.FC = () => {
   }, [engineMode, expenses, participants, balances, members, profile]);
 
   const sortedExpenses = React.useMemo(() => {
-    return [...expenses].sort((a, b) => {
+    const sorted = [...expenses].sort((a, b) => {
       const dateDiff = new Date(b.expenseDate).getTime() - new Date(a.expenseDate).getTime();
       if (dateDiff !== 0) return dateDiff;
       return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
     });
-  }, [expenses]);
+    return filterLedgerItemsByQuickFilters(
+      sorted,
+      (e) => e.expenseDate,
+      (e) => e.description,
+      quickDateFilter,
+      quickPaymentFilter
+    );
+  }, [expenses, quickDateFilter, quickPaymentFilter]);
 
   if (isLoading && !isRefreshing) {
     return (
@@ -344,10 +368,62 @@ export const GroupDashboardScreen: React.FC = () => {
     );
   }
 
+  if (isPendingApproval) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.canvas, justifyContent: 'center', padding: 24 }]}>
+        <View
+          style={{
+            backgroundColor: colors.surface1,
+            borderRadius: 20,
+            padding: 24,
+            borderWidth: 1,
+            borderColor: colors.borderSubtle,
+            alignItems: 'center',
+          }}
+        >
+          <Text style={{ fontSize: 40, marginBottom: 12 }}>⏳</Text>
+          <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, marginBottom: 12 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#B45309', letterSpacing: 0.5 }}>
+              VERIFICATION PENDING
+            </Text>
+          </View>
+          <Text style={{ fontSize: 22, fontWeight: '800', color: colors.inkPrimary, textAlign: 'center', marginBottom: 8 }}>
+            {group.title}
+          </Text>
+          <Text style={{ fontSize: 14, color: colors.inkSecondary, textAlign: 'center', lineHeight: 20, marginBottom: 20 }}>
+            Your join request has been sent to the Circle owner. Once approved, members, expenses, and settlement balances will appear here automatically.
+          </Text>
+          <TouchableOpacity
+            style={{
+              backgroundColor: colors.brandPrimary,
+              paddingHorizontal: 22,
+              paddingVertical: 12,
+              borderTopLeftRadius: 14,
+              borderTopRightRadius: 0,
+              borderBottomLeftRadius: 0,
+              borderBottomRightRadius: 14,
+              marginBottom: 12,
+            }}
+            onPress={() => void reload()}
+            activeOpacity={0.8}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
+              {isRefreshing ? 'Checking...' : t('group.checkApproval')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: colors.inkSecondary }}>{t('group.backToCircles')}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   const userStanding = profile && balances?.memberBalances ? balances.memberBalances.get(profile.id) : null;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <FlatList
@@ -596,7 +672,7 @@ export const GroupDashboardScreen: React.FC = () => {
                     }}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.addExpenseBtnText}>+ Add Expense</Text>
+                    <Text style={styles.addExpenseBtnText}>{t('group.addExpense')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -612,7 +688,7 @@ export const GroupDashboardScreen: React.FC = () => {
                     }}
                     activeOpacity={0.85}
                   >
-                    <Text style={[styles.zeroBtnText, { color: colors.inkPrimary }]}>⟳ Zero Cycle</Text>
+                    <Text style={[styles.zeroBtnText, { color: colors.inkPrimary }]}>⟳ {t('group.zeroCycle')}</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -637,18 +713,26 @@ export const GroupDashboardScreen: React.FC = () => {
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.quickPill, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+                    style={[
+                      styles.quickPill,
+                      { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#E0F2FE', borderColor: '#7DD3FC' },
+                    ]}
                     onPress={() => navigation.navigate('GroupMembers', { groupId: group.id })}
                     activeOpacity={0.7}
                   >
                     <MembersIcon size={14} color={colors.inkSecondary} />
                     <Text style={[styles.quickPillText, { color: colors.inkPrimary }]}>
-                      Members ({members.length})
+                      {t('group.members')} ({members.length})
                     </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.quickPill, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+                    style={[
+                      styles.quickPill,
+                      { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#EDE9FE', borderColor: '#C4B5FD' },
+                    ]}
                     onPress={() => {
                       if (cycle) {
                         navigation.navigate('CircleAnalytics', { groupId: group.id, cycleId: cycle.id });
@@ -657,11 +741,15 @@ export const GroupDashboardScreen: React.FC = () => {
                     activeOpacity={0.7}
                   >
                     <Text style={styles.quickPillIcon}>📊</Text>
-                    <Text style={[styles.quickPillText, { color: colors.inkPrimary }]}>Analytics</Text>
+                    <Text style={[styles.quickPillText, { color: colors.inkPrimary }]}>{t('group.analytics')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.quickPill, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+                    style={[
+                      styles.quickPill,
+                      { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' },
+                    ]}
                     onPress={() => navigation.navigate('MonthlyHistory')}
                     activeOpacity={0.7}
                   >
@@ -670,7 +758,11 @@ export const GroupDashboardScreen: React.FC = () => {
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.quickPill, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+                    style={[
+                      styles.quickPill,
+                      { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#FFEDD5', borderColor: '#FDBA74' },
+                    ]}
                     onPress={() => navigation.navigate('RecurringExpenses', { groupId: group.id })}
                     activeOpacity={0.7}
                   >
@@ -679,7 +771,11 @@ export const GroupDashboardScreen: React.FC = () => {
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.quickPill, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
+                    style={[
+                      styles.quickPill,
+                      { backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+                      themeMode === 'pastel' && { backgroundColor: '#FFE4E6', borderColor: '#FDA4AF' },
+                    ]}
                     onPress={() => navigation.navigate('CircleRecycleBin', { groupId: group.id })}
                     activeOpacity={0.7}
                   >
@@ -761,10 +857,10 @@ export const GroupDashboardScreen: React.FC = () => {
                           style={[
                             styles.settlementDot,
                             item.isUserFrom
-                              ? styles.settlementDotPay
+                              ? { backgroundColor: colors.liabilityPrimary }
                               : item.isUserTo
-                              ? styles.settlementDotGet
-                              : styles.settlementDotPeer,
+                              ? { backgroundColor: colors.assetPrimary }
+                              : { backgroundColor: colors.inkTertiary },
                           ]}
                         />
                         <View style={{ flex: 1, marginRight: 8 }}>
@@ -789,20 +885,20 @@ export const GroupDashboardScreen: React.FC = () => {
                           style={[
                             styles.settlementAmountPill,
                             item.isUserFrom
-                              ? styles.settlementPillPay
+                              ? { backgroundColor: colors.liabilityBg }
                               : item.isUserTo
-                              ? styles.settlementPillGet
-                              : styles.settlementPillPeer,
+                              ? { backgroundColor: colors.assetBg }
+                              : { backgroundColor: colors.surface1 },
                           ]}
                         >
                           <Text
                             style={[
                               styles.settlementAmountVal,
                               item.isUserFrom
-                                ? styles.textPay
+                                ? { color: colors.liabilityPrimary }
                                 : item.isUserTo
-                                ? styles.textGet
-                                : styles.textSettled,
+                                ? { color: colors.assetPrimary }
+                                : { color: colors.inkSecondary },
                             ]}
                           >
                             ₹{item.amountRupees}
@@ -833,7 +929,7 @@ export const GroupDashboardScreen: React.FC = () => {
 
             {/* Section Header */}
             <View style={styles.sectionHeaderRow}>
-              <Text style={[styles.sectionHeader, { color: colors.inkTertiary }]}>CYCLE EXPENSES</Text>
+              <Text style={[styles.sectionHeader, { color: colors.inkTertiary }]}>{t('group.cycleExpenses')}</Text>
               <View
                 style={[
                   styles.countBadge,
@@ -841,10 +937,16 @@ export const GroupDashboardScreen: React.FC = () => {
                 ]}
               >
                 <Text style={[styles.countBadgeText, { color: colors.inkSecondary }]}>
-                  {expenses.length} logged
+                  {sortedExpenses.length} {t('group.logged')}
                 </Text>
               </View>
             </View>
+            <LedgerQuickFilterBar
+              dateFilter={quickDateFilter}
+              paymentFilter={quickPaymentFilter}
+              onChangeDateFilter={setQuickDateFilter}
+              onChangePaymentFilter={setQuickPaymentFilter}
+            />
           </>
         }
         ListEmptyComponent={
@@ -1010,15 +1112,15 @@ export const GroupDashboardScreen: React.FC = () => {
                   </View>
                   {item.isEdited && (
                     <TouchableOpacity
-                      style={styles.editedTag}
+                      style={[styles.editedTag, { marginLeft: 'auto' }]}
                       onPress={(e) => {
                         e.stopPropagation();
                         handleShowEdits(item);
                       }}
-                      activeOpacity={0.7}
+                      activeOpacity={0.6}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
-                      <Text style={styles.editedTagText}>Edited ℹ️</Text>
+                      <Text style={[styles.editedTagText, { color: colors.inkTertiary }]}>Edited</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1170,7 +1272,7 @@ export const GroupDashboardScreen: React.FC = () => {
               {/* Description */}
               <View style={styles.editGroupFieldGroup}>
                 <Text style={[styles.editGroupFieldLabel, { color: colors.inkTertiary }]}>
-                  DESCRIPTION / NOTES (OPTIONAL)
+                  DESCRIPTION / NOTES
                 </Text>
                 <TextInput
                   style={[
@@ -1194,7 +1296,7 @@ export const GroupDashboardScreen: React.FC = () => {
               {/* Cycle Budget Target */}
               <View style={styles.editGroupFieldGroup}>
                 <Text style={[styles.editGroupFieldLabel, { color: colors.inkTertiary }]}>
-                  CYCLE BUDGET TARGET (₹, OPTIONAL)
+                  CYCLE BUDGET TARGET (₹)
                 </Text>
                 <TextInput
                   style={[
@@ -1913,17 +2015,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   editedTag: {
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FCD34D',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    paddingHorizontal: 2,
+    paddingVertical: 1,
   },
   editedTagText: {
-    color: '#92400E',
-    fontSize: 9.5,
-    fontWeight: '800',
+    color: '#64748B',
+    fontSize: 10.5,
+    fontWeight: '500',
   },
   modalOverlay: {
     flex: 1,

@@ -21,7 +21,9 @@ import {
   ActivityIndicator,
   Platform,
   Share,
+  LayoutAnimation,
 } from 'react-native';
+import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -37,11 +39,19 @@ import { dataEventHub } from '../core/DataEventHub';
 import { KhataCircleLogo, KhataCircleEmblem } from '../components/svg/KhataCircleLogo';
 import { AccordionItem } from '../components/AccordionItem';
 import { theme, ThemeMode } from '../utils/theme';
+import {
+  LANGUAGE_OPTIONS,
+  BUILTIN_LANGUAGE_OPTIONS,
+  DOWNLOADABLE_LANGUAGE_OPTIONS,
+  DownloadableLanguage,
+} from '../i18n/translations';
 import { AvatarBadge } from '../components/AvatarBadge';
 import { pickAvatarImage } from '../utils/imagePicker';
 import { PinPromptModal } from '../components/PinPromptModal';
 import { CreatorBadge } from '../components/CreatorBadge';
 import { HandDrawnUnderline } from '../components/svg/HandDrawnUnderline';
+import { PastelBackdrop } from '../components/PastelBackdrop';
+import { recordBackupCompleted } from '../utils/backupNudge';
 import { StatusPill } from '../components/StatusPill';
 import { triggerLightHaptic } from '../utils/haptics';
 
@@ -75,6 +85,20 @@ const THEME_OPTIONS: Array<{
     bgDot: '#090D16',
     inkDot: '#6366F1',
   },
+  {
+    mode: 'dim',
+    label: '🕯️ Night Dim',
+    subtitle: 'Low glare',
+    bgDot: '#16181D',
+    inkDot: '#6E77A8',
+  },
+  {
+    mode: 'pastel',
+    label: '🎨 Pastel Pop',
+    subtitle: '5-color vibrant',
+    bgDot: '#F3F0FF',
+    inkDot: '#0D9488',
+  },
 ];
 
 export const SettingsScreen: React.FC = () => {
@@ -85,10 +109,16 @@ export const SettingsScreen: React.FC = () => {
     isOnline,
     isDarkMode,
     themeMode,
+    language,
+    downloadedLanguages,
     colors,
     privacyMode,
     hapticsEnabled,
     setThemeMode,
+    setLanguage,
+    downloadLanguagePack,
+    removeLanguagePack,
+    t,
     setPrivacyMode,
     setHapticsEnabled,
     syncNow,
@@ -110,7 +140,19 @@ export const SettingsScreen: React.FC = () => {
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [reminderTone, setReminderTone] = useState<'polite' | 'short' | 'formal'>('polite');
   const [includeUpiInReminders, setIncludeUpiInReminders] = useState(true);
+  const [showCashflowCard, setShowCashflowCard] = useState(true);
+  const [downloadingLang, setDownloadingLang] = useState<DownloadableLanguage | null>(null);
   const [isExportingJson, setIsExportingJson] = useState(false);
+  const [expandedSection, setExpandedSection] = useState<string | null>(null);
+
+  const toggleSection = (key: string) => {
+    try {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    } catch {
+      // ignore on unsupported platforms
+    }
+    setExpandedSection((prev) => (prev === key ? null : key));
+  };
 
   const loadSecurityState = useCallback(async () => {
     if (!app) return;
@@ -123,6 +165,7 @@ export const SettingsScreen: React.FC = () => {
         bioVal,
         toneVal,
         upiRemVal,
+        cashflowVal,
       ] = await Promise.all([
         app.appLock.isAppLockEnabled(),
         app.syncQueueRepo.getPending(100),
@@ -131,6 +174,7 @@ export const SettingsScreen: React.FC = () => {
         app.secureStorage.get('kc_pref_biometric_unlock'),
         app.secureStorage.get('kc_pref_reminder_tone'),
         app.secureStorage.get('kc_pref_include_upi_in_reminders'),
+        app.secureStorage.get('kc_pref_show_monthly_cashflow'),
       ]);
       setIsAppLockEnabled(locked);
       setPendingSyncCount(pendingItems.length);
@@ -143,6 +187,7 @@ export const SettingsScreen: React.FC = () => {
         setReminderTone(toneVal);
       }
       if (upiRemVal !== null) setIncludeUpiInReminders(upiRemVal === 'true');
+      if (cashflowVal !== null) setShowCashflowCard(cashflowVal !== 'false');
     } catch (err) {
       console.warn('Failed to load settings:', err);
     }
@@ -355,6 +400,7 @@ export const SettingsScreen: React.FC = () => {
           message: jsonStr,
         });
       }
+      await recordBackupCompleted(app.secureStorage);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to export backup';
       Alert.alert('Export Error', msg);
@@ -523,6 +569,7 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <ScrollView
@@ -539,11 +586,11 @@ export const SettingsScreen: React.FC = () => {
               { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold },
             ]}
           >
-            Settings
+            {t('settings.title')}
           </Text>
           <HandDrawnUnderline width={88} height={7} style={{ marginTop: 2, marginBottom: 4 }} />
           <Text style={[styles.headerSub, { color: colors.inkSecondary }]}>
-            Account, security & preferences
+            {t('settings.subtitle')}
           </Text>
         </View>
 
@@ -637,7 +684,7 @@ export const SettingsScreen: React.FC = () => {
                 />
 
                 <View style={styles.upiInputHeader}>
-                  <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>UPI ID (OPTIONAL)</Text>
+                  <Text style={[styles.fieldLabel, { color: colors.inkTertiary }]}>UPI ID</Text>
                   {validateUpiId(editUpi).isValid ? (
                     <TouchableOpacity
                       style={[styles.previewQrBtn, { backgroundColor: colors.brandTint }]}
@@ -720,8 +767,26 @@ export const SettingsScreen: React.FC = () => {
         </View>
 
         {/* 2. Security & Privacy */}
-        <View style={[styles.sectionCard, isDarkMode && styles.cardDark]}>
-          <Text style={[styles.sectionTitle, isDarkMode && styles.textPrimaryDark]}>Security & Privacy</Text>
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('security')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
+                {t('settings.security')}
+              </Text>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                PIN {isAppLockEnabled ? 'On' : 'Off'} • Privacy {privacyMode ? 'On' : 'Off'}
+              </Text>
+            </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'security' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'security' && (
+          <View style={{ marginTop: 12 }}>
 
           <View style={[styles.settingRow, isDarkMode && styles.settingRowDark]}>
             <View style={styles.rowTextCol}>
@@ -738,7 +803,7 @@ export const SettingsScreen: React.FC = () => {
 
           <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 12 }]}>
             <View style={styles.rowTextCol}>
-              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Privacy Mode (Hide Balances)</Text>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>{t('settings.privacyMode')}</Text>
               <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
                 Mask ₹ amounts as ₹•••• • Hold any amount 1s to peek
               </Text>
@@ -850,26 +915,224 @@ export const SettingsScreen: React.FC = () => {
               Your data stays privately on your phone. No ads or tracking.
             </Text>
           </View>
+          </View>
+          )}
         </View>
 
-        {/* 3. Preferences */}
+        {/* 3. Language (Dedicated Section) */}
         <View style={[styles.sectionCard, cardSurfaceStyle]}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold },
-            ]}
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('language')}
+            activeOpacity={0.7}
           >
-            Preferences
-          </Text>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold, marginBottom: 2 },
+                ]}
+              >
+                {t('settings.languageSection')}
+              </Text>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                {LANGUAGE_OPTIONS.find((l) => l.code === language)?.nativeLabel || 'Hinglish'} • {t('settings.languageSub')}
+              </Text>
+            </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'language' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'language' && (
+          <View style={{ marginTop: 12 }}>
+            {/* Built-in Languages */}
+            <View style={[styles.themeGrid, { marginBottom: 10 }]}>
+              {BUILTIN_LANGUAGE_OPTIONS.map((opt) => {
+                const selected = language === opt.code;
+                return (
+                  <TouchableOpacity
+                    key={opt.code}
+                    onPress={() => void setLanguage(opt.code)}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.themeOptionCard,
+                      {
+                        backgroundColor: selected ? colors.brandTint : colors.surface2,
+                        borderColor: selected ? colors.brandPrimary : colors.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.themeOptionTitle,
+                        { color: selected ? colors.brandPrimary : colors.inkPrimary, fontSize: 12 },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {opt.nativeLabel}
+                    </Text>
+                    <Text style={[styles.themeOptionSub, { color: colors.inkTertiary }]} numberOfLines={1}>
+                      Built-in
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
-          {/* App Theme Selector (Light / Walnut & Linen / Dark) */}
+            {/* Downloadable Language Packs */}
+            <Text style={[styles.rowSub, { color: colors.inkSecondary, marginBottom: 8 }]}>
+              Download additional language packs (~6 KB each, works offline):
+            </Text>
+            <View style={{ gap: 8 }}>
+              {DOWNLOADABLE_LANGUAGE_OPTIONS.map((opt) => {
+                const code = opt.code as DownloadableLanguage;
+                const isInstalled = downloadedLanguages.includes(code);
+                const isSelected = language === code;
+                const isDownloading = downloadingLang === code;
+
+                return (
+                  <View
+                    key={code}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      backgroundColor: isSelected ? colors.brandTint : colors.surface2,
+                      borderColor: isSelected ? colors.brandPrimary : colors.borderSubtle,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.inkPrimary }}>
+                        {opt.nativeLabel} ({opt.label})
+                      </Text>
+                      <Text style={{ fontSize: 11.5, color: colors.inkTertiary }}>
+                        {isSelected
+                          ? 'Active • Saved offline'
+                          : isInstalled
+                          ? 'Downloaded • Tap Use'
+                          : `~${opt.approxSizeKb || 6} KB pack`}
+                      </Text>
+                    </View>
+
+                    {isDownloading ? (
+                      <ActivityIndicator size="small" color={colors.brandPrimary} />
+                    ) : isInstalled ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <TouchableOpacity
+                          onPress={() => void setLanguage(code)}
+                          disabled={isSelected}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                            backgroundColor: isSelected ? colors.brandPrimary : colors.surface1,
+                            borderWidth: 1,
+                            borderColor: isSelected ? colors.brandPrimary : colors.borderSubtle,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: '700',
+                              color: isSelected
+                                ? themeMode === 'walnut'
+                                  ? colors.canvas
+                                  : '#FFFFFF'
+                                : colors.inkPrimary,
+                            }}
+                          >
+                            {isSelected ? '✓ Active' : 'Use'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => void removeLanguagePack(code)}
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                            backgroundColor: '#FEE2E2',
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={async () => {
+                          setDownloadingLang(code);
+                          try {
+                            await downloadLanguagePack(code);
+                          } catch (err) {
+                            const msg = err instanceof Error ? err.message : 'Download failed';
+                            Alert.alert('Download Failed', msg);
+                          } finally {
+                            setDownloadingLang(null);
+                          }
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 8,
+                          backgroundColor: colors.brandPrimary,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '700',
+                            color: themeMode === 'walnut' ? colors.canvas : '#FFFFFF',
+                          }}
+                        >
+                          ⬇ Download
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+          )}
+        </View>
+
+        {/* 4. Appearance & Display */}
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('appearance')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold, marginBottom: 2 },
+                ]}
+              >
+                Appearance &amp; Display
+              </Text>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                {themeMode === 'walnut' ? 'Walnut' : themeMode === 'pastel' ? 'Pastel Pop' : themeMode === 'dim' ? 'Night Dim' : themeMode === 'dark' ? 'Dark' : 'Light'} Theme • Cashflow {showCashflowCard ? 'On' : 'Off'} • Haptics {hapticsEnabled ? 'On' : 'Off'}
+              </Text>
+            </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'appearance' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'appearance' && (
+          <View style={{ marginTop: 12 }}>
+
+          {/* App Theme Selector (Light / Walnut & Linen / Dark / Night Dim) */}
           <View style={{ marginBottom: 14 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>App Theme</Text>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>{t('settings.theme')}</Text>
               <View style={[styles.themeBadge, { backgroundColor: colors.brandTint }]}>
                 <Text style={[styles.themeBadgeText, { color: colors.brandPrimary }]}>
-                  {themeMode === 'walnut' ? 'WALNUT & LINEN' : themeMode === 'dark' ? 'DARK ACTIVE' : 'LIGHT ACTIVE'}
+                  {themeMode === 'walnut' ? 'WALNUT & LINEN' : themeMode === 'pastel' ? 'PASTEL POP' : themeMode === 'dim' ? 'NIGHT DIM' : themeMode === 'dark' ? 'DARK ACTIVE' : 'LIGHT ACTIVE'}
                 </Text>
               </View>
             </View>
@@ -913,6 +1176,71 @@ export const SettingsScreen: React.FC = () => {
           </View>
 
           <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
+
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10 }]}>
+            <View style={styles.rowTextCol}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Monthly Cashflow Summary</Text>
+              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
+                Show "This Month" Gave / Got / Net card on Personal Khata
+              </Text>
+            </View>
+            <Switch
+              value={showCashflowCard}
+              onValueChange={async (next: boolean) => {
+                setShowCashflowCard(next);
+                if (app) await app.secureStorage.set('kc_pref_show_monthly_cashflow', String(next));
+              }}
+              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10, borderBottomWidth: 0 }]}>
+            <View style={styles.rowTextCol}>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>{t('settings.haptics')}</Text>
+              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
+                Tactile vibration on numpad & ZERO actions
+              </Text>
+            </View>
+            <Switch
+              value={hapticsEnabled}
+              onValueChange={handleToggleHaptics}
+              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+          </View>
+          )}
+        </View>
+
+        {/* 5. Ledger & Group Rules */}
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('ledger_rules')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold, marginBottom: 2 },
+                ]}
+              >
+                Ledger &amp; Group Rules
+              </Text>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                {(profile?.settlementEngine || 'classic').toUpperCase()} •{' '}
+                {(profile?.defaultSplitMethod || 'equal').toUpperCase()} •{' '}
+                {reminderTone.toUpperCase()} Reminder
+              </Text>
+            </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'ledger_rules' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'ledger_rules' && (
+          <View style={{ marginTop: 12 }}>
 
           {/* Group Settlement Engine Selector */}
           <View style={{ marginBottom: 14 }}>
@@ -1081,30 +1409,36 @@ export const SettingsScreen: React.FC = () => {
             />
           </View>
 
-          <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10 }]}>
-            <View style={styles.rowTextCol}>
-              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Haptic Feedback</Text>
-              <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
-                Tactile vibration on numpad & ZERO actions
-              </Text>
-            </View>
-            <Switch
-              value={hapticsEnabled}
-              onValueChange={handleToggleHaptics}
-              trackColor={{ false: '#CBD5E1', true: colors.brandPrimary }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
-
           <View style={[styles.infoRow, { paddingTop: 10 }]}>
             <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Data Storage</Text>
             <Text style={[styles.infoVal, isDarkMode && styles.textPrimaryDark]}>Saved on this device</Text>
           </View>
+          </View>
+          )}
         </View>
 
         {/* 4. Cloud Sync & Account Controls */}
         <View style={[styles.sectionCard, cardSurfaceStyle]}>
-          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Cloud Sync & Account Controls</Text>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('cloud')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
+                {t('settings.cloudSync')}
+              </Text>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                {isOnline ? 'Online' : 'Offline'} •{' '}
+                {pendingSyncCount === 0 ? 'All synced' : `${pendingSyncCount} pending`}
+              </Text>
+            </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'cloud' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'cloud' && (
+          <View style={{ marginTop: 12 }}>
 
           <View style={styles.infoRow}>
             <Text style={[styles.infoKey, { color: colors.inkSecondary }]}>Connection Status</Text>
@@ -1178,18 +1512,36 @@ export const SettingsScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           )}
+          </View>
+          )}
         </View>
 
         {/* 5. Backup & Recovery */}
         <View style={[styles.sectionCard, cardSurfaceStyle]}>
-          <View style={styles.backupHeaderRow}>
-            <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 0 }]}>
-              Backup & Recovery
-            </Text>
-            <View style={[styles.backupBadge, { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary }]}>
-              <Text style={[styles.backupBadgeText, { color: colors.assetPrimary }]}>E2E ENCRYPTED</Text>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('backup')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <View style={styles.backupHeaderRow}>
+                <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 0 }]}>
+                  {t('settings.backup')}
+                </Text>
+                <View style={[styles.backupBadge, { backgroundColor: colors.assetBg, borderColor: colors.assetPrimary }]}>
+                  <Text style={[styles.backupBadgeText, { color: colors.assetPrimary }]}>E2E ENCRYPTED</Text>
+                </View>
+              </View>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary, marginTop: 2 }]} numberOfLines={1}>
+                Google Sync • Restore
+              </Text>
             </View>
-          </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'backup' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'backup' && (
+          <View style={{ marginTop: 12 }}>
 
           <View style={[styles.backupMetaBox, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
             <View style={styles.backupMetaRow}>
@@ -1259,11 +1611,31 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <Text style={[styles.backupActionChevron, { color: colors.inkTertiary }]}>›</Text>
           </TouchableOpacity>
+          </View>
+          )}
         </View>
 
         {/* 6. Data & Danger Zone */}
         <View style={[styles.sectionCard, cardSurfaceStyle]}>
-          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Data & Danger Zone</Text>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('data')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
+                {t('settings.dataZone')}
+              </Text>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                Full JSON Export • Reset Local Data
+              </Text>
+            </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'data' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'data' && (
+          <View style={{ marginTop: 12 }}>
 
           <TouchableOpacity
             style={[
@@ -1295,14 +1667,36 @@ export const SettingsScreen: React.FC = () => {
               ⚠️ Reset All Local Data
             </Text>
           </TouchableOpacity>
+          </View>
+          )}
         </View>
 
-        {/* 6. About */}
-        <View style={[styles.sectionCard, isDarkMode && styles.cardDark]}>
-          <Text style={[styles.sectionTitle, isDarkMode && styles.textPrimaryDark]}>About KhataCircle</Text>
+        {/* 7. About */}
+        <View style={[styles.sectionCard, cardSurfaceStyle]}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            onPress={() => toggleSection('about')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
+                {t('settings.about')}
+              </Text>
+              <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                Version {Constants.expoConfig?.version || '2.1.0'} • Features &amp; Privacy Policy
+              </Text>
+            </View>
+            <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
+              {expandedSection === 'about' ? '▾' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {expandedSection === 'about' && (
+          <View style={{ marginTop: 12 }}>
           <View style={styles.aboutRow}>
             <KhataCircleLogo size={36} textSize={18} />
-            <Text style={[styles.appVersion, isDarkMode && styles.textSecondaryDark]}>Version 2.0.0</Text>
+            <Text style={[styles.appVersion, isDarkMode && styles.textSecondaryDark]}>
+              Version {Constants.expoConfig?.version || '2.1.0'}
+            </Text>
           </View>
           <Text style={[styles.appDesc, isDarkMode && styles.textSecondaryDark]}>
             Simple personal ledger and shared expense tracker that works offline anytime.
@@ -1330,6 +1724,31 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <Text style={[styles.backupActionChevron, { color: colors.brandPrimary }]}>›</Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.backupActionBtn,
+              styles.backupActionPrimary,
+              { marginTop: 10, marginBottom: 0, backgroundColor: colors.surface2, borderColor: colors.borderSubtle },
+            ]}
+            onPress={() => navigation.navigate('PrivacyPolicy')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.backupActionIconBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+              <Text style={styles.backupActionEmoji}>🛡️</Text>
+            </View>
+            <View style={styles.backupActionTextCol}>
+              <Text style={[styles.backupActionTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
+                Privacy Policy
+              </Text>
+              <Text style={[styles.backupActionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                Offline storage, Circle sync, camera & data controls
+              </Text>
+            </View>
+            <Text style={[styles.backupActionChevron, { color: colors.inkTertiary }]}>›</Text>
+          </TouchableOpacity>
+          </View>
+          )}
         </View>
 
         {/* 6. On-Device Identity Info */}
@@ -1646,6 +2065,19 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginBottom: 12,
     textTransform: 'uppercase',
+  },
+  accordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  accordionSub: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  accordionChevron: {
+    fontSize: 18,
+    fontWeight: '700',
   },
   settingRow: {
     flexDirection: 'row',
@@ -1964,10 +2396,12 @@ const styles = StyleSheet.create({
   },
   themeGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   themeOptionCard: {
     flex: 1,
+    minWidth: '46%',
     borderRadius: 12,
     borderWidth: 1.5,
     paddingVertical: 10,

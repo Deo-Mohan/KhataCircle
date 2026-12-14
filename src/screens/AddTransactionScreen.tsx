@@ -26,11 +26,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
-import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { runWithoutAutoLock } from '../utils/appLockGuard';
+import { pickCompressedReceiptImage, formatReceiptFileName } from '../utils/imagePicker';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { Customer, TransactionType } from '../types/index';
 import { FastNumpadSheet } from '../components/FastNumpadSheet';
 import { OfflineBanner } from '../components/OfflineBanner';
@@ -42,6 +43,7 @@ import {
   extractTransactionMetaFromNote,
   applyTransactionMetaToNote,
 } from '../components/PaymentAppSelector';
+import { isWithinDuplicateWindow, confirmDuplicateEntry } from '../utils/duplicateGuard';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { AttachmentPreviewModal, PreviewableAttachment } from '../components/AttachmentPreviewModal';
 import { dataEventHub } from '../core/DataEventHub';
@@ -190,26 +192,19 @@ export const AddTransactionScreen: React.FC = () => {
       return;
     }
     try {
-      const res = await runWithoutAutoLock(() =>
-        ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: false,
-          quality: 0.8,
-        })
-      );
-
-      if (!res.canceled && res.assets && res.assets.length > 0) {
-        const asset = res.assets[0];
-        if (asset && asset.uri) {
-          const newAtt: PendingAttachment = {
-            localUri: asset.uri,
-            mimeType: asset.mimeType || 'image/jpeg',
-            fileName: asset.fileName || `Receipt_Photo_${imageCount + 1}.jpg`,
-            fileSize: asset.fileSize || 0,
+      const receiptName = formatReceiptFileName(note, txDate, imageCount + 1);
+      const picked = await pickCompressedReceiptImage(receiptName);
+      if (picked) {
+        setAttachments((prev) => [
+          ...prev,
+          {
+            localUri: picked.localUri,
+            mimeType: picked.mimeType,
+            fileName: picked.fileName,
+            fileSize: picked.fileSize,
             isExisting: false,
-          };
-          setAttachments((prev) => [...prev, newAtt]);
-        }
+          },
+        ]);
       }
     } catch (err: unknown) {
       console.warn('Image picker error:', err);
@@ -294,6 +289,33 @@ export const AddTransactionScreen: React.FC = () => {
     const cleanAmount = amountCheck.numericValue;
     const finalNote = applyTransactionMetaToNote(note, paymentApp, null) || undefined;
 
+    if (!isEditMode) {
+      try {
+        const lastTx = await app.db.get<{ amount: number; type: string; created_at: string }>(
+          `SELECT amount, type, created_at
+           FROM personal_transactions
+           WHERE customer_id = ? AND (is_deleted IS NULL OR is_deleted = 0)
+           ORDER BY created_at DESC
+           LIMIT 1`,
+          [customerId]
+        );
+        if (
+          lastTx &&
+          Math.abs(Number(lastTx.amount) - cleanAmount) < 0.01 &&
+          lastTx.type === type &&
+          isWithinDuplicateWindow(lastTx.created_at)
+        ) {
+          const proceed = await confirmDuplicateEntry(
+            'Possible Duplicate Entry',
+            `You already recorded ₹${cleanAmount.toLocaleString('en-IN')} (${type === 'gave' ? 'You Gave' : 'You Got'}) for this customer just now. Save anyway?`
+          );
+          if (!proceed) return;
+        }
+      } catch {
+        // Proceed if check fails
+      }
+    }
+
     setIsSaving(true);
     try {
       if (isEditMode && editTransactionId) {
@@ -374,6 +396,7 @@ export const AddTransactionScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <ScrollView
@@ -706,7 +729,7 @@ export const AddTransactionScreen: React.FC = () => {
 
         {/* 4. Note & Metadata Input Card */}
         <View style={[styles.inputCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.inputLabel, { color: colors.inkTertiary }]}>NOTE (OPTIONAL)</Text>
+          <Text style={[styles.inputLabel, { color: colors.inkTertiary }]}>NOTE</Text>
           <TextInput
             style={[
               styles.textInput,
@@ -731,7 +754,7 @@ export const AddTransactionScreen: React.FC = () => {
           <PaymentAppSelector
             selectedApp={paymentApp}
             onSelect={setPaymentApp}
-            label={type === 'gave' ? 'PAID VIA (OPTIONAL)' : 'RECEIVED VIA (OPTIONAL)'}
+            label={type === 'gave' ? 'PAID VIA' : 'RECEIVED VIA'}
           />
         </View>
 

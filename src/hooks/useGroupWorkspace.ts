@@ -6,8 +6,9 @@ import { GroupBalanceEngine, GroupCycleBalancesResult } from '../services/GroupB
 import { dataEventHub } from '../core/DataEventHub';
 
 export function useGroupWorkspace(groupId: string) {
-  const { app } = useApp();
+  const { app, profile } = useApp();
   const [group, setGroup] = useState<Group | null>(null);
+  const [isPendingApproval, setIsPendingApproval] = useState(false);
   const [cycle, setCycle] = useState<ExpenseCycle | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [expenses, setExpenses] = useState<GroupExpense[]>([]);
@@ -30,9 +31,22 @@ export function useGroupWorkspace(groupId: string) {
       setIsRefreshing(true);
     }
     try {
+      if (isRefresh) {
+        await app.groupRepo.pullCircleStateFromRemote(groupId);
+        if (profile?.id) {
+          await app.groupRepo.syncMyJoinStatuses(profile.id);
+        }
+      } else if (profile?.id) {
+        // Non-blocking background check so local Circle workspace opens instantly
+        void app.groupRepo.syncMyJoinStatuses(profile.id).catch(() => {});
+      }
       const g = await app.groupRepo.getGroupById(groupId);
+      const pending = profile?.id
+        ? await app.groupRepo.isJoinPendingForCircle(groupId, profile.id)
+        : false;
       if (!isMountedRef.current) return;
       setGroup(g);
+      setIsPendingApproval(pending);
 
       if (g) {
         const activeCycle = await app.groupRepo.getActiveCycle(groupId);
@@ -74,7 +88,7 @@ export function useGroupWorkspace(groupId: string) {
         setIsRefreshing(false);
       }
     }
-  }, [app, groupId]);
+  }, [app, groupId, profile?.id]);
 
   // Reactive subscription to group, cycle, and expense changes
   useEffect(() => {
@@ -96,10 +110,24 @@ export function useGroupWorkspace(groupId: string) {
       }
     });
 
+    const unsubMembers = dataEventHub.on('circle_members_updated', (payload) => {
+      if (!payload.groupId || payload.groupId === groupId) {
+        void loadData();
+      }
+    });
+
+    const unsubReq = dataEventHub.on('join_request_responded', (payload) => {
+      if (!payload.circleId || payload.circleId === groupId) {
+        void loadData();
+      }
+    });
+
     return () => {
       unsubGroup();
       unsubCycle();
       unsubExp();
+      unsubMembers();
+      unsubReq();
     };
   }, [groupId, loadData]);
 
@@ -112,6 +140,7 @@ export function useGroupWorkspace(groupId: string) {
 
   return {
     group,
+    isPendingApproval,
     cycle,
     members,
     expenses,

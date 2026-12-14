@@ -24,6 +24,7 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { Customer, PersonalTransaction } from '../types/index';
 import { CustomerAnalyticsSummary } from '../services/CustomerAnalyticsEngine';
 import { ReportService } from '../services/ReportService';
@@ -39,6 +40,7 @@ import { TransactionFilterModal, FilterState } from '../components/TransactionFi
 import { ShareStatementModal } from '../components/ShareStatementModal';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { PaymentAppIcon, extractTransactionMetaFromNote } from '../components/PaymentAppSelector';
+import { PaymentModeBreakdownCard } from '../components/PaymentModeBreakdownCard';
 import { theme } from '../utils/theme';
 import {
   StatementFilterState,
@@ -261,9 +263,11 @@ export const CustomerAnalyticsScreen: React.FC = () => {
   const gotStrokeLength = (gotPercent / 100) * CIRCUMFERENCE;
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.canvas }]}
-      contentContainerStyle={styles.content}
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
     >
       {/* Header Profile Title */}
       <View style={styles.headerRow}>
@@ -569,6 +573,11 @@ export const CustomerAnalyticsScreen: React.FC = () => {
         )}
       </View>
 
+      {/* 3B. PAYMENT MODE BREAKDOWN */}
+      <PaymentModeBreakdownCard
+        entries={sortedTransactions.map((tx) => ({ rawText: tx.note, amount: tx.amount }))}
+      />
+
       {/* 4. RECENT TRANSACTION ACTIVITY FEED (Latest Date & Time First) */}
       <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         <View style={styles.sectionHeaderRow}>
@@ -735,6 +744,7 @@ export const CustomerAnalyticsScreen: React.FC = () => {
         />
       )}
     </ScrollView>
+    </View>
   );
 };
 

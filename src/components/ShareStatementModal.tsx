@@ -37,6 +37,7 @@ import { formatCurrency } from '../utils/money';
 import { WhatsAppLogoIcon, TelegramLogoIcon, ShareNetworkIcon } from './svg/LedgerIcons';
 import { useApp } from '../context/AppContext';
 import { BlurredModalBackdrop } from './BlurredModalBackdrop';
+import { PastelBackdrop } from './PastelBackdrop';
 
 export type ExportFileFormat = 'pdf' | 'csv' | 'xml';
 
@@ -59,7 +60,7 @@ export const ShareStatementModal: React.FC<ShareStatementModalProps> = ({
   showFormatSelector = true,
   onClose,
 }) => {
-  const { colors, isDarkMode } = useApp();
+  const { colors, isDarkMode, themeMode } = useApp();
   const [selectedMode, setSelectedMode] = useState<StatementFilterMode>(
     initialFilter?.mode || 'all'
   );
@@ -232,7 +233,18 @@ export const ShareStatementModal: React.FC<ShareStatementModalProps> = ({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.overlay, { backgroundColor: 'transparent' }]}>
         <BlurredModalBackdrop />
-        <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: themeMode === 'pastel' ? '#A5B4FC' : colors.borderSubtle,
+              borderWidth: 1,
+              overflow: 'hidden',
+            },
+          ]}
+        >
+          <PastelBackdrop />
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
             <View style={styles.headerTextCol}>

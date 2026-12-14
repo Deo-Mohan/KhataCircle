@@ -25,6 +25,7 @@ import { useApp } from '../context/AppContext';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { GoogleLogoIcon } from '../components/svg/LedgerIcons';
 import { runWithoutAutoLock } from '../utils/appLockGuard';
+import { recordBackupCompleted } from '../utils/backupNudge';
 
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
 
@@ -62,6 +63,7 @@ export const BackupRecoveryScreen: React.FC = () => {
     setIsBackingUp(true);
     try {
       const pkg = await app.backupRecoveryService.createBackupPackage();
+      await recordBackupCompleted(app.secureStorage);
       Alert.alert(
         'Backup Completed',
         `Successfully backed up ${pkg.metadata.customerCount} customers, ${pkg.metadata.transactionCount} transactions, and ${pkg.metadata.circleCount} circles.`
@@ -86,6 +88,7 @@ export const BackupRecoveryScreen: React.FC = () => {
           message: jsonStr,
         })
       );
+      await recordBackupCompleted(app.secureStorage);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Export failed';
       Alert.alert('Export Error', msg);

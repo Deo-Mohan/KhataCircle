@@ -264,7 +264,7 @@ interface PaymentAppSelectorProps {
 export const PaymentAppSelector: React.FC<PaymentAppSelectorProps> = ({
   selectedApp,
   onSelect,
-  label = 'Paid / Received Via (Optional)',
+  label = 'Paid / Received Via',
 }) => {
   const { colors } = useApp();
 

@@ -147,12 +147,23 @@ const FEATURES: FeatureItem[] = [
     id: 'recycle-bin',
     category: 'personal',
     emoji: '🗑️',
-    title: 'Recycle Bin & Safe Restore',
-    tag: 'Undo Deletes',
+    title: 'Unified Recycle Bin, 30-Day Auto-Clean & Multi-Select',
+    tag: 'Undo & Bulk Restore',
     summary:
-      'Deleted transactions and group expenses are not lost right away — they go safely into the Bin where you can restore them anytime or delete them permanently.',
+      'All deleted Individual and Group entries appear in one Unified Bin (plus per-customer/circle bins) with Source, Month, and Sort filters. Items auto-delete after 30 days with a live countdown. Swiping to delete also shows an instant Undo banner.',
     howToUse:
-      'Open a customer or group menu → tap Bin to view deleted items, tap Restore to bring one back, or Empty Bin to clear permanently.',
+      'Tap 🗑️ beside the Search bar or in Settings → Unified Recycle Bin. Touch and hold any item to multi-select, Select All, Restore, or Delete permanently.',
+  },
+  {
+    id: 'past-cycle-reports',
+    category: 'engines',
+    emoji: '📜',
+    title: 'Custom Cycle Names & Past Cycle Reports',
+    tag: 'Archived History',
+    summary:
+      'Name a cycle when closing (e.g. Goa Trip) or rename any past cycle anytime. View full Member Contributions, Final Settlements, and tappable itemized expenses — and copy, share, or multi-select delete archived reports.',
+    howToUse:
+      'Enter a custom name when closing a cycle, or open History to view, rename (✏️), share, or hold-to-delete past cycle reports.',
   },
   {
     id: 'filters-analytics',
@@ -312,12 +323,12 @@ const FEATURES: FeatureItem[] = [
     id: 'upi-qr-links',
     category: 'cloud',
     emoji: '💳',
-    title: 'UPI QR & Instant Payment Links',
+    title: 'UPI QR Card Sharing & Tap-to-Copy',
     tag: '1-Tap Settle',
     summary:
-      'Save your UPI ID in your profile so customers see your Receive QR code, and group settlements generate ready-to-pay UPI deep links.',
+      'Save your UPI ID to display a scannable gradient UPI QR card with your name, UPI ID, and requested amount. Tap any UPI ID to copy it instantly, or share the QR card as a PNG image on WhatsApp.',
     howToUse:
-      'Add your UPI ID in Settings → Profile, then tap Receive QR in any customer ledger or Pay via UPI in Who Owes Whom.',
+      'Add your UPI ID in Settings → Profile, then tap QR on Pay / Settle or Receive QR in a ledger to copy or share the QR card.',
   },
   {
     id: 'whatsapp-pdf-export',
@@ -330,6 +341,50 @@ const FEATURES: FeatureItem[] = [
     howToUse:
       'Pick your reminder tone in Settings → Ledger & Reminder Preferences, and use Share / Export inside any customer, group, or Analytics screen.',
   },
+  {
+    id: 'shopping-list',
+    category: 'personal',
+    emoji: '🛒',
+    title: 'Offline Shopping List with Check-Off',
+    tag: 'New Feature',
+    summary:
+      'Create a quick grocery or shopping checklist with optional quantity (defaults to 1) and optional price. Check off bought items (crossed out & faded), long-press to multi-select & delete, or Uncheck All from the 3-dot menu.',
+    howToUse:
+      'Tap the 🛒 icon in the top bar on Home to open your Shopping List, tap + ADD ITEM, and check off items as you shop.',
+  },
+  {
+    id: 'zoom-receipts',
+    category: 'personal',
+    emoji: '🔍',
+    title: 'Compressed, Auto-Named & Zoomable Receipts',
+    tag: 'Smart Bills',
+    summary:
+      'Attached receipt photos are automatically compressed on-device (~150 KB) and named using your note + date. Pinch with two fingers or double-tap to zoom up to 4x, Save to your phone, or Share directly.',
+    howToUse:
+      'Attach a photo when adding any transaction or group expense, then tap the receipt thumbnail to zoom, Save, or Share.',
+  },
+  {
+    id: 'instant-filters-cashflow',
+    category: 'personal',
+    emoji: '⚡',
+    title: 'Instant Ledger Filters, Cashflow & Double-Entry Guard',
+    tag: 'Fast & Safe',
+    summary:
+      'Filter customer and group timelines with 1 tap (All, This Month, Cash, UPI / Online), see your This Month Gave / Got / Net pill, and get a safety prompt if the exact same amount is entered twice within 2 minutes.',
+    howToUse:
+      'Use the quick filter chips above any ledger timeline, and toggle the This Month card in Settings → Preferences.',
+  },
+  {
+    id: 'language-packs',
+    category: 'privacy',
+    emoji: '🌐',
+    title: 'On-Demand Downloadable Language Packs',
+    tag: 'Lean App Size',
+    summary:
+      'Hinglish and English are built in. Download tiny (~6 KB) offline packs for Hindi, Marathi, Gujarati, Tamil, or Bengali only if you want them—keeping the app lightweight.',
+    howToUse:
+      'Open Settings → Language, tap ⬇ Download on your preferred language, and switch or remove packs anytime.',
+  },
 ];
 
 const CATEGORIES: Array<{ key: GuideCategory; label: string }> = [
@@ -341,7 +396,7 @@ const CATEGORIES: Array<{ key: GuideCategory; label: string }> = [
 ];
 
 export const FeaturesGuideScreen: React.FC = () => {
-  const { colors, isDarkMode } = useApp();
+  const { colors, isDarkMode, themeMode, t } = useApp();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 12);
 
@@ -384,11 +439,11 @@ export const FeaturesGuideScreen: React.FC = () => {
             </View>
           </View>
           <Text style={[styles.heroTitle, { color: colors.inkPrimary }]}>
-            Everything KhataCircle Can Do
+            {t('features.title')}
           </Text>
           <HandDrawnUnderline width={210} height={8} style={{ marginTop: 1, marginBottom: 6 }} />
           <Text style={[styles.heroSub, { color: colors.inkSecondary }]}>
-            Simple, plain-language guide to personal ledgers, fast numpad &amp; payment icons, all 5 group settlement engines, themes, offline mode, and sharing.
+            {t('features.subtitle')}
           </Text>
 
           {/* Search Input */}
@@ -397,8 +452,8 @@ export const FeaturesGuideScreen: React.FC = () => {
               style={[
                 styles.searchInput,
                 {
-                  backgroundColor: colors.surface2,
-                  borderColor: colors.borderSubtle,
+                  backgroundColor: themeMode === 'pastel' ? '#F5F3FF' : colors.surface2,
+                  borderColor: themeMode === 'pastel' ? '#A5B4FC' : colors.borderSubtle,
                   color: colors.inkPrimary,
                   paddingRight: query ? 38 : 14,
                 },

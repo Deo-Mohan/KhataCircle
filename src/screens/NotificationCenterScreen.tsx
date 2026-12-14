@@ -18,6 +18,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { AppNotification } from '../types/index';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
@@ -28,7 +29,7 @@ type NavProp = NativeStackNavigationProp<RootStackParamList, 'NotificationCenter
 
 export const NotificationCenterScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const { app, profile, refreshNotifications, colors, isDarkMode, themeMode } = useApp();
+  const { app, profile, refreshNotifications, colors, isDarkMode, themeMode, t } = useApp();
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -175,12 +176,13 @@ export const NotificationCenterScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <View style={[styles.headerRow, { backgroundColor: colors.surface1, borderBottomColor: colors.borderSubtle }]}>
         <View>
           <Text style={[styles.headerTitle, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]}>
-            Notifications
+            {t('notifications.title')}
           </Text>
           <Text style={[styles.headerSub, { color: colors.inkSecondary }]}>
             {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
@@ -188,7 +190,7 @@ export const NotificationCenterScreen: React.FC = () => {
         </View>
         {unreadCount > 0 && (
           <TouchableOpacity onPress={handleMarkAllRead}>
-            <Text style={[styles.markReadText, { color: colors.brandPrimary }]}>Mark all as read</Text>
+            <Text style={[styles.markReadText, { color: colors.brandPrimary }]}>{t('notifications.markAllRead')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -198,8 +200,8 @@ export const NotificationCenterScreen: React.FC = () => {
       ) : notifications.length === 0 ? (
         <EmptyStateView
           icon="🔔"
-          title="No Notifications"
-          description="You're all up to date. Collaboration events, invites, and settlements will appear here."
+          title={t('notifications.emptyTitle')}
+          description={t('notifications.emptyDesc')}
         />
       ) : (
         <FlatList

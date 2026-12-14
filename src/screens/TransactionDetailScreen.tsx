@@ -19,8 +19,10 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { Attachment, PersonalTransaction, TransactionEdit } from '../types/index';
 import { formatCurrency } from '../utils/money';
+import { formatReceiptFileName } from '../utils/imagePicker';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
@@ -158,9 +160,11 @@ export const TransactionDetailScreen: React.FC = () => {
   const isGave = tx.type === 'gave';
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.canvas }]}
-      contentContainerStyle={styles.content}
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
     >
       <OfflineBanner />
 
@@ -168,7 +172,7 @@ export const TransactionDetailScreen: React.FC = () => {
       <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
         {tx.isEdited && (
           <View style={styles.editedHeaderBadge}>
-            <Text style={styles.editedHeaderBadgeText}>✏️ EDITED TRANSACTION</Text>
+            <Text style={[styles.editedHeaderBadgeText, { color: colors.inkTertiary }]}>Edited</Text>
           </View>
         )}
 
@@ -249,19 +253,21 @@ export const TransactionDetailScreen: React.FC = () => {
 
       {/* Receipts & Attachments Box (Max 2 images, 1 PDF) - Tap to preview */}
       {attachments.length > 0 && (
-        <View style={styles.detailsCard}>
-          <Text style={styles.sectionTitle}>
+        <View style={[styles.detailsCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
             Receipts & Attachments ({attachments.length})
           </Text>
           <View style={styles.attachmentsGrid}>
-            {attachments.map((att) => {
+            {attachments.map((att, idx) => {
               const isPdf = att.mimeType === 'application/pdf';
               const fileUri = att.localUri;
-              const displayName = isPdf ? 'Invoice Document.pdf' : 'Receipt Image.jpg';
+              const displayName = isPdf
+                ? 'Invoice Document.pdf'
+                : formatReceiptFileName(tx.note, tx.transactionDate, idx + 1);
               return (
                 <TouchableOpacity
                   key={att.id}
-                  style={styles.attachmentChip}
+                  style={[styles.attachmentChip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
                   onPress={() =>
                     setPreviewAttachment({
                       uri: fileUri,
@@ -274,10 +280,10 @@ export const TransactionDetailScreen: React.FC = () => {
                 >
                   <Text style={styles.attachmentIcon}>{isPdf ? '📄' : '🖼️'}</Text>
                   <View style={styles.attachmentMeta}>
-                    <Text style={styles.attachmentName} numberOfLines={1}>
+                    <Text style={[styles.attachmentName, { color: colors.inkPrimary }]} numberOfLines={1}>
                       {displayName}
                     </Text>
-                    <Text style={styles.attachmentSize}>
+                    <Text style={[styles.attachmentSize, { color: colors.inkTertiary }]}>
                       {att.fileSize ? `${(att.fileSize / 1024).toFixed(0)} KB • ` : ''}Tap to preview 🔍
                     </Text>
                   </View>
@@ -290,10 +296,20 @@ export const TransactionDetailScreen: React.FC = () => {
 
       {/* Edit History Audit (Showing previous 2 edits with Now vs Prev table) */}
       {edits.length > 0 && tx && (
-        <View style={styles.detailsCard}>
+        <View style={[styles.detailsCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
           <View style={styles.editSectionHeader}>
-            <Text style={styles.sectionTitle}>Previous Edits (Last {edits.length})</Text>
-            <Text style={styles.editAuditBadge}>AUDIT HISTORY</Text>
+            <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Previous Edits (Last {edits.length})</Text>
+            <Text
+              style={[
+                styles.editAuditBadge,
+                {
+                  backgroundColor: isDarkMode ? colors.accentYellowBg : '#FEF3C7',
+                  color: isDarkMode ? colors.accentYellow : '#B45309',
+                },
+              ]}
+            >
+              AUDIT HISTORY
+            </Text>
           </View>
           <EditHistoryTable edits={edits} currentTx={tx} />
         </View>
@@ -301,9 +317,19 @@ export const TransactionDetailScreen: React.FC = () => {
 
       {/* Milestone Calculated Notice Banner */}
       {tx?.isCalculated && (
-        <View style={styles.calculatedNoticeBox}>
-          <Text style={styles.calculatedNoticeTitle}>⚡ Calculated Till Here</Text>
-          <Text style={styles.calculatedNoticeDesc}>
+        <View
+          style={[
+            styles.calculatedNoticeBox,
+            {
+              backgroundColor: isDarkMode ? colors.accentYellowBg : '#FFFBEB',
+              borderColor: isDarkMode ? colors.accentYellow : '#FDE68A',
+            },
+          ]}
+        >
+          <Text style={[styles.calculatedNoticeTitle, { color: isDarkMode ? colors.accentYellow : '#92400E' }]}>
+            ⚡ Calculated Till Here
+          </Text>
+          <Text style={[styles.calculatedNoticeDesc, { color: isDarkMode ? colors.inkSecondary : '#B45309' }]}>
             All accounts up to this transaction are marked as finalized and calculated.
           </Text>
         </View>
@@ -381,6 +407,7 @@ export const TransactionDetailScreen: React.FC = () => {
         onClose={() => setPreviewAttachment(null)}
       />
     </ScrollView>
+    </View>
   );
 };
 
@@ -414,18 +441,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   editedHeaderBadge: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
+    marginBottom: 4,
   },
   editedHeaderBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
-    color: '#B45309',
+    fontWeight: '500',
+    color: '#64748B',
   },
   amountDisplay: {
     fontSize: 34,

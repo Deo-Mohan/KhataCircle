@@ -8,6 +8,19 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { KhataCircleApp, getKhataCircleApp } from '../core/KhataCircleApp';
 import { LocalProfile } from '../types/index';
 import { ThemeMode, ThemePalette, getThemePalette } from '../utils/theme';
+import {
+  AppLanguage,
+  DownloadableLanguage,
+  TranslationKey,
+  isBuiltinLanguage,
+  isSupportedLanguage,
+  translate,
+} from '../i18n/translations';
+import {
+  loadCachedLanguagePacks,
+  fetchAndSaveLanguagePack,
+  deleteCachedLanguagePack,
+} from '../services/LanguagePackService';
 
 export interface AppContextType {
   app: KhataCircleApp | null;
@@ -18,11 +31,17 @@ export interface AppContextType {
   isDarkMode: boolean;
   isWalnutMode: boolean;
   themeMode: ThemeMode;
+  language: AppLanguage;
+  downloadedLanguages: DownloadableLanguage[];
   colors: ThemePalette;
   privacyMode: boolean;
   hapticsEnabled: boolean;
   toggleTheme: () => void;
   setThemeMode: (mode: ThemeMode) => void;
+  setLanguage: (lang: AppLanguage) => Promise<void>;
+  downloadLanguagePack: (code: DownloadableLanguage) => Promise<void>;
+  removeLanguagePack: (code: DownloadableLanguage) => Promise<void>;
+  t: (key: TranslationKey) => string;
   setPrivacyMode: (enabled: boolean) => Promise<void>;
   setHapticsEnabled: (enabled: boolean) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -44,10 +63,18 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [privacyMode, setPrivacyModeState] = useState<boolean>(false);
   const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(true);
+  const [downloadedPacks, setDownloadedPacks] = useState<Record<string, Record<string, string>>>({});
+  const [language, setLanguageState] = useState<AppLanguage>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = window.localStorage.getItem('khatacircle_language');
+      if (saved && isSupportedLanguage(saved)) return saved;
+    }
+    return 'hinglish';
+  });
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       const saved = window.localStorage.getItem('khatacircle_theme');
-      if (saved === 'dark' || saved === 'light' || saved === 'walnut') return saved;
+      if (saved === 'dark' || saved === 'light' || saved === 'walnut' || saved === 'dim' || saved === 'pastel') return saved;
     }
     return 'light';
   });
@@ -70,7 +97,7 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
     setThemeMode(themeMode === 'dark' ? 'light' : 'dark');
   }, [themeMode, setThemeMode]);
 
-  const isDarkMode = themeMode === 'dark';
+  const isDarkMode = themeMode === 'dark' || themeMode === 'dim';
   const isWalnutMode = themeMode === 'walnut';
   const colors = useMemo(() => getThemePalette(themeMode), [themeMode]);
 
@@ -95,6 +122,50 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
       }
     }
   }, [app]);
+
+  const setLanguage = useCallback(async (lang: AppLanguage) => {
+    setLanguageState(lang);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('khatacircle_language', lang);
+      } catch {}
+    }
+    if (app) {
+      try {
+        await app.secureStorage.set('kc_pref_language', lang);
+      } catch (err) {
+        console.warn('Failed to persist language preference:', err);
+      }
+    }
+  }, [app]);
+
+  const downloadLanguagePack = useCallback(async (code: DownloadableLanguage) => {
+    const pack = await fetchAndSaveLanguagePack(code, app?.secureStorage);
+    setDownloadedPacks((prev) => ({ ...prev, [code]: pack }));
+    await setLanguage(code);
+  }, [app, setLanguage]);
+
+  const removeLanguagePack = useCallback(async (code: DownloadableLanguage) => {
+    await deleteCachedLanguagePack(code, app?.secureStorage);
+    setDownloadedPacks((prev) => {
+      const next = { ...prev };
+      delete next[code];
+      return next;
+    });
+    if (language === code) {
+      await setLanguage('hinglish');
+    }
+  }, [app, language, setLanguage]);
+
+  const downloadedLanguages = useMemo(
+    () => Object.keys(downloadedPacks) as DownloadableLanguage[],
+    [downloadedPacks]
+  );
+
+  const t = useCallback(
+    (key: TranslationKey) => translate(language, key, downloadedPacks[language]),
+    [language, downloadedPacks]
+  );
 
   const refreshProfile = useCallback(async () => {
     if (!app) return;
@@ -146,15 +217,25 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         setApp(appInstance);
         setIsOnline(appInstance.connectivity.isOnline());
 
-        const [initialProfile, savedPrivacy, savedHaptics, savedTheme] = await Promise.all([
+        const [initialProfile, savedPrivacy, savedHaptics, savedTheme, savedLang, cachedPacks] = await Promise.all([
           appInstance.profileRepo.getProfile(),
           appInstance.secureStorage.get('kc_pref_privacy_hide_balances'),
           appInstance.secureStorage.get('kc_pref_haptic_feedback'),
           appInstance.secureStorage.get('kc_pref_theme_mode'),
+          appInstance.secureStorage.get('kc_pref_language'),
+          loadCachedLanguagePacks(appInstance.secureStorage),
         ]);
         if (isMounted) {
-          if (savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'walnut') {
+          setDownloadedPacks(cachedPacks);
+          if (savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'walnut' || savedTheme === 'dim' || savedTheme === 'pastel') {
             setThemeModeState(savedTheme);
+          }
+          if (savedLang && isSupportedLanguage(savedLang)) {
+            if (isBuiltinLanguage(savedLang) || cachedPacks[savedLang]) {
+              setLanguageState(savedLang);
+            } else {
+              setLanguageState('hinglish');
+            }
           }
           if (savedPrivacy !== null) {
             setPrivacyModeState(savedPrivacy === 'true');
@@ -207,11 +288,17 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         isDarkMode,
         isWalnutMode,
         themeMode,
+        language,
+        downloadedLanguages,
         colors,
         privacyMode,
         hapticsEnabled,
         toggleTheme,
         setThemeMode,
+        setLanguage,
+        downloadLanguagePack,
+        removeLanguagePack,
+        t,
         setPrivacyMode,
         setHapticsEnabled,
         refreshProfile,

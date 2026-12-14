@@ -161,7 +161,7 @@ export const CreateGroupScreen: React.FC = () => {
 
       {/* Description */}
       <View style={styles.inputGroup}>
-        <Text style={[styles.label, { color: colors.inkSecondary }]}>Description (Optional)</Text>
+        <Text style={[styles.label, { color: colors.inkSecondary }]}>Description</Text>
         <TextInput
           style={[
             styles.input,
@@ -199,7 +199,7 @@ export const CreateGroupScreen: React.FC = () => {
 
       {/* Optional Cycle Budget Target */}
       <View style={styles.inputGroup}>
-        <Text style={[styles.label, { color: colors.inkPrimary }]}>Cycle Budget Target (Optional)</Text>
+        <Text style={[styles.label, { color: colors.inkPrimary }]}>Cycle Budget Target</Text>
         <TextInput
           style={[
             styles.input,

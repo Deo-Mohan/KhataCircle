@@ -275,6 +275,32 @@ export const ShareNetworkIcon: React.FC<IconProps> = ({ size = 20, color = '#0F1
 };
 
 /**
+ * Crisp Download Tray + Arrow Icon
+ */
+export const DownloadTrayIcon: React.FC<IconProps> = ({ size = 20, color = '#0F172A', style }) => {
+  return (
+    <View style={[{ width: size, height: size }, style]}>
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5"
+          stroke={color}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M4 16.5V18.5C4 19.6 4.9 20.5 6 20.5H18C19.1 20.5 20 19.6 20 18.5V16.5"
+          stroke={color}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </View>
+  );
+};
+
+/**
  * Minimal Users / Groups Silhouette Icon
  */
 export const GroupsUsersIcon: React.FC<IconProps> = ({ size = 20, color = '#0F172A', style }) => {

@@ -93,7 +93,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
             <View>
               <Text style={[styles.title, { color: colors.inkPrimary }]}>Select Time</Text>
               <Text style={[styles.subtitle, { color: colors.inkSecondary }]}>
-                Optional • Adjust entry time
+                Adjust entry time
               </Text>
             </View>
             <TouchableOpacity onPress={handleSetNow} style={[styles.nowBtn, { backgroundColor: colors.brandTint }]}>

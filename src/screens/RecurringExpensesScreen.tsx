@@ -19,6 +19,7 @@ import {
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { RecurringExpense, GroupMember } from '../types/index';
 import { formatCurrency } from '../utils/money';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
@@ -256,6 +257,7 @@ export const RecurringExpensesScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
@@ -558,7 +560,7 @@ export const RecurringExpensesScreen: React.FC = () => {
                 ))}
               </View>
 
-              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>NOTES (OPTIONAL)</Text>
+              <Text style={[styles.fieldLabel, { color: colors.inkSecondary }]}>NOTES</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, color: colors.inkPrimary }]}
                 placeholder="Account number, vendor contact, etc."

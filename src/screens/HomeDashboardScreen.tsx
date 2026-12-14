@@ -27,6 +27,7 @@ import { KhataCircleWordmark } from '../components/svg/KhataCircleLogo';
 import { GroupsUsersIcon, PersonalLedgerIcon } from '../components/svg/LedgerIcons';
 import { GlidingTabs } from '../components/GlidingTabs';
 import { AvatarBadge } from '../components/AvatarBadge';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 
 type RouteProps = RouteProp<RootStackParamList, 'MainTabs'>;
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
@@ -36,7 +37,7 @@ const TAB_SWITCH_SKELETON_MS = 130;
 export const HomeDashboardScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
-  const { profile, unreadCount, isDarkMode, themeMode, colors } = useApp();
+  const { profile, unreadCount, isDarkMode, themeMode, colors, t } = useApp();
   const insets = useSafeAreaInsets();
 
   const initialTab = route.params?.screen?.toLowerCase() === 'circles' ? 'circles' : 'personal';
@@ -97,6 +98,7 @@ export const HomeDashboardScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       {/* Top App Bar with System Status Bar Padding */}
       <View
         style={[
@@ -122,48 +124,84 @@ export const HomeDashboardScreen: React.FC = () => {
             style={{ marginRight: 10 }}
           />
           <View style={styles.profileTextWrap}>
-            <View style={styles.profileTitleRow}>
-              {profile?.displayName ? (
-                <Text
-                  style={[styles.workspaceGreeting, { color: colors.inkPrimary }]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {profile.displayName} •{' '}
-                </Text>
-              ) : null}
-              <KhataCircleWordmark textSize={15} />
-            </View>
+            <KhataCircleWordmark textSize={16} />
+            {profile?.displayName ? (
+              <Text
+                style={[styles.workspaceGreeting, { color: colors.inkSecondary, fontSize: 12, fontWeight: '600', marginTop: 1 }]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {profile.displayName}
+              </Text>
+            ) : null}
           </View>
         </TouchableOpacity>
 
-        {/* Notifications Icon with Badge */}
-        <TouchableOpacity
-          style={[
-            styles.bellBtn,
-            {
-              backgroundColor: isDarkMode ? '#1F2937' : colors.surface1,
-              borderColor: isDarkMode ? '#374151' : colors.borderBold,
-            },
-          ]}
-          onPress={() => navigation.navigate('NotificationCenter')}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.bellIcon}>🔔</Text>
-          {unreadCount > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
+        {/* Right Action Icons: Shopping List & Notifications */}
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity
+            style={[
+              styles.bellBtn,
+              {
+                marginRight: 8,
+                backgroundColor:
+                  themeMode === 'pastel'
+                    ? '#FEF3C7'
+                    : isDarkMode
+                    ? '#1F2937'
+                    : colors.surface1,
+                borderColor:
+                  themeMode === 'pastel'
+                    ? '#F59E0B'
+                    : isDarkMode
+                    ? '#374151'
+                    : colors.borderBold,
+              },
+            ]}
+            onPress={() => navigation.navigate('ShoppingList')}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.bellIcon}>🛒</Text>
+          </TouchableOpacity>
+
+          {/* Notifications Icon with Badge */}
+          <TouchableOpacity
+            style={[
+              styles.bellBtn,
+              {
+                backgroundColor:
+                  themeMode === 'pastel'
+                    ? '#E0F2FE'
+                    : isDarkMode
+                    ? '#1F2937'
+                    : colors.surface1,
+                borderColor:
+                  themeMode === 'pastel'
+                    ? '#38BDF8'
+                    : isDarkMode
+                    ? '#374151'
+                    : colors.borderBold,
+              },
+            ]}
+            onPress={() => navigation.navigate('NotificationCenter')}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.bellIcon}>🔔</Text>
+            {unreadCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       <OfflineBanner />
 
       {/* Primary Gliding Tab Switcher */}
-      <View style={[styles.tabSwitcherContainer, { backgroundColor: colors.canvas }]}>
+      <View style={[styles.tabSwitcherContainer, { backgroundColor: themeMode === 'pastel' ? 'transparent' : colors.canvas }]}>
         <GlidingTabs
           activeKey={activeTab}
           isDarkMode={isDarkMode}
@@ -175,12 +213,12 @@ export const HomeDashboardScreen: React.FC = () => {
           tabs={[
             {
               key: 'personal',
-              label: 'PERSONAL KHATA',
+              label: t('tabs.personal'),
               renderIcon: (color) => <PersonalLedgerIcon size={15} color={color} />,
             },
             {
               key: 'circles',
-              label: 'GROUPS',
+              label: t('tabs.groups'),
               renderIcon: (color) => <GroupsUsersIcon size={15} color={color} />,
             },
           ]}

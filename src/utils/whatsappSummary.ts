@@ -6,7 +6,6 @@
 
 import { formatCurrency } from './money';
 import { SettlementEngineMode } from '../types/index';
-import { SettlementEngine } from '../services/SettlementEngine';
 
 export interface SummaryInstructionItem {
   fromName: string;
@@ -52,10 +51,6 @@ export function formatGroupWhatsAppSummary(input: GroupSummaryInput): string {
 
   if (typeof input.totalSpending === 'number' && input.totalSpending > 0) {
     lines.push(`💰 Total Spend: ${formatCurrency(input.totalSpending)}`);
-  }
-
-  if (input.engineMode) {
-    lines.push(SettlementEngine.getEngineMeta(input.engineMode).summaryLine);
   }
 
   lines.push('');

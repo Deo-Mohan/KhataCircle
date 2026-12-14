@@ -16,6 +16,7 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { GroupMember, ExpenseParticipant } from '../types/index';
 import { GroupBalanceEngine } from '../services/GroupBalanceEngine';
 import { SettlementEngine, SettlementInstruction } from '../services/SettlementEngine';
@@ -101,9 +102,14 @@ export const WhoOwesWhomScreen: React.FC = () => {
     void loadSettlements();
   }, [loadSettlements]);
 
-  const getMemberDisplayName = (pId: string): string => {
-    if (profile && (pId === profile.id || (profile.googleEmail && pId === profile.googleEmail))) return 'You';
+  const getMemberDisplayName = (pId: string, useActualName = false): string => {
     const found = members.find((m) => m.userId === pId || m.profileId === pId || m.userEmail === pId);
+    if (profile && (pId === profile.id || (profile.googleEmail && pId === profile.googleEmail))) {
+      if (useActualName) {
+        return profile.displayName || found?.displayName || profile.googleEmail || 'You';
+      }
+      return 'You';
+    }
     return found?.displayName || found?.userEmail || pId;
   };
 
@@ -112,7 +118,6 @@ export const WhoOwesWhomScreen: React.FC = () => {
       groupName,
       cycleTitle,
       totalSpending,
-      engineMode: profile?.settlementEngine || 'classic',
       instructions: instructions.map((item) => {
         const creditorMember = members.find(
           (m) =>
@@ -126,8 +131,8 @@ export const WhoOwesWhomScreen: React.FC = () => {
           (creditorMember?.userId && profileUpiMap.get(creditorMember.userId)) ||
           undefined;
         return {
-          fromName: getMemberDisplayName(item.fromProfileId),
-          toName: getMemberDisplayName(item.toProfileId),
+          fromName: getMemberDisplayName(item.fromProfileId, true),
+          toName: getMemberDisplayName(item.toProfileId, true),
           amountRupees: item.amountRupees,
           toUpiId,
         };
@@ -157,6 +162,7 @@ export const WhoOwesWhomScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
       <OfflineBanner />
 
       <FlatList
@@ -315,9 +321,9 @@ export const WhoOwesWhomScreen: React.FC = () => {
                       style={[
                         styles.compactStatusText,
                         isUserDebtor
-                          ? styles.statusPillTextDebtor
+                          ? { color: colors.liabilityPrimary }
                           : isUserCreditor
-                          ? styles.statusPillTextCreditor
+                          ? { color: colors.assetPrimary }
                           : { color: colors.inkSecondary },
                       ]}
                     >
@@ -345,9 +351,13 @@ export const WhoOwesWhomScreen: React.FC = () => {
                 style={[
                   styles.compactPayBtn,
                   isUserDebtor
-                    ? styles.payBtnHighlighted
+                    ? themeMode === 'dim'
+                      ? { backgroundColor: colors.liabilityDark, borderColor: colors.liabilityPrimary }
+                      : styles.payBtnHighlighted
                     : isUserCreditor
-                    ? styles.payBtnCreditor
+                    ? themeMode === 'dim'
+                      ? { backgroundColor: colors.assetDark, borderColor: colors.assetPrimary }
+                      : styles.payBtnCreditor
                     : { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.borderSubtle },
                 ]}
                 onPress={() => {

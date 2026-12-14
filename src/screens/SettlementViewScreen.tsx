@@ -11,7 +11,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
-  Linking,
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
@@ -23,7 +22,7 @@ import { UpiQrModal } from '../components/UpiQrModal';
 import { validateUpiId, buildUpiUri } from '../utils/upi';
 import { useApp } from '../context/AppContext';
 import { formatPolitePaymentReminder, ReminderTone } from '../utils/whatsappSummary';
-import { shareToWhatsAppOrSystem } from '../utils/clipboard';
+import { shareToWhatsAppOrSystem, copyTextWithFallback } from '../utils/clipboard';
 
 type RouteProps = RouteProp<RootStackParamList, 'SettlementView'>;
 
@@ -33,6 +32,14 @@ export const SettlementViewScreen: React.FC = () => {
   const { app, colors } = useApp();
   const { amount, payeeName, payeeUpiId } = route.params;
   const [showQr, setShowQr] = useState(false);
+  const [copiedUpi, setCopiedUpi] = useState(false);
+
+  const handleCopyUpi = () => {
+    if (!cleanUpi) return;
+    void copyTextWithFallback(cleanUpi);
+    setCopiedUpi(true);
+    setTimeout(() => setCopiedUpi(false), 2000);
+  };
 
   // Validate UPI ID strictly without fake fallbacks
   const validation = payeeUpiId ? validateUpiId(payeeUpiId) : null;
@@ -47,32 +54,6 @@ export const SettlementViewScreen: React.FC = () => {
         note: `KhataCircle Settlement to ${payeeName}`,
       })
     : { uri: null };
-
-  const handlePayViaUPI = async () => {
-    if (!upiLink) {
-      Alert.alert(
-        'UPI Payment Intent',
-        `No valid UPI ID configured for ${payeeName}. You can mark it settled in cash instead.`
-      );
-      return;
-    }
-    try {
-      const supported = await Linking.canOpenURL(upiLink);
-      if (supported) {
-        await Linking.openURL(upiLink);
-      } else {
-        Alert.alert(
-          'UPI App Not Found',
-          `Could not open UPI apps automatically on this device.\n\nURI: ${upiLink}`
-        );
-      }
-    } catch {
-      Alert.alert(
-        'UPI Payment Intent',
-        `Generated UPI Link:\n${upiLink}\n\nYou can pay via Google Pay, PhonePe, or Paytm.`
-      );
-    }
-  };
 
   const handleMarkCashSettled = () => {
     Alert.alert(
@@ -103,56 +84,54 @@ export const SettlementViewScreen: React.FC = () => {
           </Text>
           <Text style={[styles.payeeLabel, { color: colors.inkSecondary }]}>Paying to: {payeeName}</Text>
           {isUpiValid ? (
-            <View style={styles.upiRow}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={styles.upiIdLabel}>UPI: {cleanUpi}</Text>
+            <View style={[styles.upiRow, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
+              <TouchableOpacity
+                style={{ flex: 1, marginRight: 8 }}
+                onPress={handleCopyUpi}
+                activeOpacity={0.7}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Text style={[styles.upiIdLabel, { color: colors.inkPrimary }]}>UPI: {cleanUpi}</Text>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      color: copiedUpi ? colors.assetPrimary : colors.brandPrimary,
+                    }}
+                  >
+                    {copiedUpi ? '✓ Copied' : '📋 Copy'}
+                  </Text>
+                </View>
                 {validation?.pspMetadata && (
-                  <Text style={{ fontSize: 11, color: '#059669', fontWeight: '600' }}>
+                  <Text style={{ fontSize: 11, color: colors.assetPrimary, fontWeight: '600', marginTop: 2 }}>
                     ⚡ {validation.pspMetadata.bankOrAppName}
                   </Text>
                 )}
-              </View>
+              </TouchableOpacity>
               <TouchableOpacity
-                style={styles.qrBtn}
+                style={[styles.qrBtn, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary, borderWidth: 1 }]}
                 onPress={() => setShowQr(true)}
                 activeOpacity={0.7}
               >
-                <QrCodeIcon size={14} color="#4F46E5" />
-                <Text style={styles.qrBtnText}>Show QR</Text>
+                <QrCodeIcon size={14} color={colors.brandPrimary} />
+                <Text style={[styles.qrBtnText, { color: colors.brandPrimary }]}>QR</Text>
               </TouchableOpacity>
             </View>
           ) : (
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 10, marginVertical: 10 }}>
-              <Text style={{ fontSize: 12, color: '#64748B', textAlign: 'center' }}>
+            <View style={{ backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: 10, padding: 10, marginVertical: 10 }}>
+              <Text style={{ fontSize: 12, color: colors.inkSecondary, textAlign: 'center' }}>
                 ℹ️ {payeeName} has not configured a UPI ID. Settle directly with cash or outside the app.
               </Text>
             </View>
           )}
 
-          {/* UPI Intent Button */}
-          {isUpiValid ? (
-            <TouchableOpacity
-              style={styles.upiBtn}
-              onPress={handlePayViaUPI}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.upiBtnText}>Pay via UPI (GPay / PhonePe / Paytm)</Text>
-            </TouchableOpacity>
-          ) : null}
-
-          <View style={styles.dividerRow}>
-            <View style={styles.line} />
-            <Text style={styles.orText}>OR</Text>
-            <View style={styles.line} />
-          </View>
-
           {/* Mark Settled in Cash */}
           <TouchableOpacity
-            style={styles.cashBtn}
+            style={[styles.cashBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1, marginTop: 20 }]}
             onPress={handleMarkCashSettled}
             activeOpacity={0.8}
           >
-            <Text style={styles.cashBtnText}>Mark Settled in Cash / External</Text>
+            <Text style={[styles.cashBtnText, { color: colors.inkPrimary }]}>Mark Settled in Cash / External</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -252,11 +231,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 6,
+    marginTop: 10,
     backgroundColor: '#F8FAFC',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    width: '100%',
   },
   upiIdLabel: {
     fontSize: 12.5,
@@ -281,7 +261,10 @@ const styles = StyleSheet.create({
     width: '100%',
     height: theme.spacing.ctaHeight,
     backgroundColor: theme.colors.light.assetPrimary,
-    borderRadius: theme.radius.lg,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 24,
@@ -312,7 +295,10 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 48,
     backgroundColor: theme.colors.light.surface2,
-    borderRadius: theme.radius.md,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },

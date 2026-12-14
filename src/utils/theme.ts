@@ -4,7 +4,7 @@
  * clean typography, and zero dead whitespace.
  */
 
-export type ThemeMode = 'light' | 'walnut' | 'dark';
+export type ThemeMode = 'light' | 'walnut' | 'dark' | 'dim' | 'pastel';
 
 export interface ThemePalette {
   canvas: string;
@@ -141,6 +141,74 @@ export const theme = {
       zeroRadiant: '#06B6D4',
       zeroSurface: '#1E293B',
       neutral: '#94A3B8',
+    },
+    dim: {
+      canvas: '#16181D',
+      surface1: '#1E2128',
+      surface2: '#262A33',
+      surfaceMuted: '#303540',
+      borderBold: '#434B59',
+      borderSubtle: '#282C35',
+      borderStrong: '#383E4B',
+      inkPrimary: '#B6BCC6',
+      inkSecondary: '#848B98',
+      inkTertiary: '#5F6673',
+      brandPrimary: '#575F7A',
+      brandHover: '#666F8C',
+      brandTint: 'rgba(87, 95, 122, 0.15)',
+      // Very soft muted Sage (Got)
+      assetPrimary: '#4F7A68',
+      assetDark: '#436959',
+      assetBg: 'rgba(79, 122, 104, 0.12)',
+      assetSurface: 'rgba(79, 122, 104, 0.18)',
+      // Very soft muted Dusty Rose (Gave)
+      liabilityPrimary: '#915A5A',
+      liabilityDark: '#7D4D4D',
+      liabilityBg: 'rgba(145, 90, 90, 0.12)',
+      liabilitySurface: 'rgba(145, 90, 90, 0.18)',
+      accentYellow: '#9E8452',
+      accentYellowBg: 'rgba(158, 132, 82, 0.12)',
+      accentCyan: '#547D85',
+      accentPurple: '#746B91',
+      zeroObsidian: '#16181D',
+      zeroRadiant: '#547D85',
+      zeroSurface: '#242832',
+      neutral: '#7E8591',
+    },
+    pastel: {
+      canvas: '#FAF7F2', // Warm Ivory
+      surface1: '#FFFFFF', // Crisp White
+      surface2: '#F3F0FF', // Soft Lavender surface
+      surfaceMuted: '#E0E7FF',
+      borderBold: '#4338CA', // Cobalt Indigo
+      borderSubtle: '#E5E0F5',
+      borderStrong: '#6366F1',
+      inkPrimary: '#1E1B4B', // Deep Indigo Ink
+      inkSecondary: '#475569',
+      inkTertiary: '#64748B',
+      // 1. Cobalt Indigo (Primary Actions)
+      brandPrimary: '#4338CA',
+      brandHover: '#3730A3',
+      brandTint: '#EEF2FF',
+      // 2. Teal Mint (Got / Receive)
+      assetPrimary: '#0D9488',
+      assetDark: '#0F766E',
+      assetBg: '#F0FDFA',
+      assetSurface: '#CCFBF1',
+      // 3. Warm Coral (Gave / Pay)
+      liabilityPrimary: '#E11D48',
+      liabilityDark: '#BE123C',
+      liabilityBg: '#FFF1F2',
+      liabilitySurface: '#FFE4E6',
+      // 4. Marigold Amber & 5. Sky / Lavender Accents
+      accentYellow: '#D97706',
+      accentYellowBg: '#FEF3C7',
+      accentCyan: '#0284C7',
+      accentPurple: '#7C3AED',
+      zeroObsidian: '#1E1B4B',
+      zeroRadiant: '#0D9488',
+      zeroSurface: '#312E81',
+      neutral: '#64748B',
     }
   },
   typography: {
@@ -257,6 +325,8 @@ export const theme = {
 } as const;
 
 export function getThemePalette(mode: ThemeMode): ThemePalette {
+  if (mode === 'pastel') return theme.colors.pastel;
+  if (mode === 'dim') return theme.colors.dim;
   if (mode === 'dark') return theme.colors.dark;
   if (mode === 'walnut') return theme.colors.walnut;
   return theme.colors.light;

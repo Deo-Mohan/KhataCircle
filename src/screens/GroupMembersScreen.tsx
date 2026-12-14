@@ -18,7 +18,7 @@ import {
   Alert,
   Modal,
 } from 'react-native';
-import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import { RouteProp, useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
@@ -29,6 +29,8 @@ import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { TagInput } from '../components/TagInput';
 import { commitAllTagText } from '../utils/tagParser';
+import { dataEventHub } from '../core/DataEventHub';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 
 type RouteProps = RouteProp<RootStackParamList, 'GroupMembers'>;
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'GroupMembers'>;
@@ -40,6 +42,7 @@ export const GroupMembersScreen: React.FC = () => {
   const { app, isDarkMode, themeMode, colors } = useApp();
 
   const [members, setMembers] = useState<GroupMember[]>([]);
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [pendingCustomNames, setPendingCustomNames] = useState<string[]>([]);
   const [customInput, setCustomInput] = useState('');
@@ -53,11 +56,19 @@ export const GroupMembersScreen: React.FC = () => {
   const loadMembers = useCallback(async () => {
     if (!app) return;
     try {
+      // Load local SQLite members immediately so the screen never hangs on network/DNS
       const list = await app.groupRepo.getMembers(groupId);
       setMembers(list);
+      setIsLoading(false);
+
+      // Fetch remote updates & pending join requests in the background
+      void app.groupRepo
+        .getJoinRequests(groupId, 'pending')
+        .then((reqs) => setPendingRequestCount(reqs.length))
+        .catch(() => {});
+      void app.groupRepo.pullCircleStateFromRemote(groupId).catch(() => {});
     } catch (err) {
       console.warn('Failed to load group members:', err);
-    } finally {
       setIsLoading(false);
     }
   }, [app, groupId]);
@@ -65,6 +76,35 @@ export const GroupMembersScreen: React.FC = () => {
   useEffect(() => {
     void loadMembers();
   }, [loadMembers]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadMembers();
+    }, [loadMembers])
+  );
+
+  useEffect(() => {
+    const unsubMembers = dataEventHub.on('circle_members_updated', (payload) => {
+      if (!payload.groupId || payload.groupId === groupId) {
+        void loadMembers();
+      }
+    });
+    const unsubReqCreated = dataEventHub.on('join_request_created', (payload) => {
+      if (!payload.circleId || payload.circleId === groupId) {
+        void loadMembers();
+      }
+    });
+    const unsubReqResp = dataEventHub.on('join_request_responded', (payload) => {
+      if (!payload.circleId || payload.circleId === groupId) {
+        void loadMembers();
+      }
+    });
+    return () => {
+      unsubMembers();
+      unsubReqCreated();
+      unsubReqResp();
+    };
+  }, [groupId, loadMembers]);
 
   const handleAddCustomMembers = async () => {
     if (!app) return;
@@ -153,9 +193,11 @@ export const GroupMembersScreen: React.FC = () => {
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.canvas }]}
-      contentContainerStyle={styles.content}
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
       <OfflineBanner />
@@ -179,7 +221,9 @@ export const GroupMembersScreen: React.FC = () => {
             onPress={() => navigation.navigate('CircleAddPeople', { groupId })}
             activeOpacity={0.8}
           >
-            <Text style={styles.qrShareBtnText}>📱 QR / Code</Text>
+            <Text style={styles.qrShareBtnText}>
+              📱 QR / Code{pendingRequestCount > 0 ? ` (${pendingRequestCount})` : ''}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -416,6 +460,7 @@ export const GroupMembersScreen: React.FC = () => {
         </View>
       </Modal>
     </ScrollView>
+    </View>
   );
 };
 

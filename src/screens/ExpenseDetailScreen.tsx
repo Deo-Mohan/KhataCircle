@@ -25,8 +25,10 @@ import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
+import { PastelBackdrop } from '../components/PastelBackdrop';
 import { GroupExpense, ExpenseParticipant, GroupMember, Attachment, ExpenseEdit } from '../types/index';
 import { formatCurrency } from '../utils/money';
+import { formatReceiptFileName } from '../utils/imagePicker';
 import { theme } from '../utils/theme';
 import { showUndoSnackbar } from '../components/UndoSnackbar';
 import { OfflineBanner } from '../components/OfflineBanner';
@@ -309,9 +311,11 @@ export const ExpenseDetailScreen: React.FC = () => {
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.canvas }]}
-      contentContainerStyle={styles.content}
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      <PastelBackdrop />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
     >
       <OfflineBanner />
 
@@ -389,10 +393,10 @@ export const ExpenseDetailScreen: React.FC = () => {
             <TouchableOpacity
               style={styles.editedTag}
               onPress={() => setShowEditsModal(true)}
-              activeOpacity={0.7}
+              activeOpacity={0.6}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.editedTagText}>Edited ℹ️</Text>
+              <Text style={[styles.editedTagText, { color: colors.inkTertiary }]}>Edited</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -642,7 +646,9 @@ export const ExpenseDetailScreen: React.FC = () => {
             {attachments.map((att, idx) => {
               const isPdf = att.mimeType === 'application/pdf';
               const fileUri = att.localUri;
-              const displayName = isPdf ? 'Invoice Document.pdf' : 'Receipt Image.jpg';
+              const displayName = isPdf
+                ? 'Invoice Document.pdf'
+                : formatReceiptFileName(expense.description, expense.expenseDate, idx + 1);
 
               return (
                 <TouchableOpacity
@@ -772,6 +778,7 @@ export const ExpenseDetailScreen: React.FC = () => {
         </View>
       </Modal>
     </ScrollView>
+    </View>
   );
 };
 
@@ -1244,17 +1251,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   editedTag: {
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FCD34D',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 2,
+    paddingVertical: 1,
   },
   editedTagText: {
-    color: '#92400E',
+    color: '#64748B',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '500',
   },
   modalOverlay: {
     flex: 1,

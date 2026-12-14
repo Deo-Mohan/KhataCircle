@@ -21,6 +21,7 @@ import { CalendarPicker } from './CalendarPicker';
 import { PersonalTransaction } from '../types/index';
 import { useApp } from '../context/AppContext';
 import { BlurredModalBackdrop } from './BlurredModalBackdrop';
+import { PastelBackdrop } from './PastelBackdrop';
 
 export type FilterMode = 'all' | 'prev_calculated' | 'month' | 'date_range';
 export type TransactionSortBy = 'newest' | 'oldest' | 'highest' | 'lowest';
@@ -48,7 +49,7 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
   onApply,
   onClose,
 }) => {
-  const { colors, isDarkMode } = useApp();
+  const { colors, isDarkMode, themeMode } = useApp();
   const [selectedMode, setSelectedMode] = useState<FilterMode>(currentFilter.mode);
   const [selectedSort, setSelectedSort] = useState<TransactionSortBy>(currentFilter.sortBy || 'newest');
   const [selectedMonth, setSelectedMonth] = useState<string>(
@@ -131,9 +132,28 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.overlay, { backgroundColor: 'transparent' }]}>
         <BlurredModalBackdrop />
-        <View style={[styles.card, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface1,
+              borderColor: themeMode === 'pastel' ? '#A5B4FC' : colors.borderSubtle,
+              borderWidth: 1,
+              overflow: 'hidden',
+            },
+          ]}
+        >
+          <PastelBackdrop />
           {/* Header */}
-          <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
+          <View
+            style={[
+              styles.header,
+              {
+                borderBottomColor: colors.borderSubtle,
+                backgroundColor: themeMode === 'pastel' ? '#F5F3FF' : 'transparent',
+              },
+            ]}
+          >
             <View style={styles.headerTextCol}>
               <Text style={[styles.title, { color: colors.inkPrimary }]}>Filter Transactions</Text>
               <Text style={[styles.subtitle, { color: colors.inkSecondary }]} numberOfLines={1}>

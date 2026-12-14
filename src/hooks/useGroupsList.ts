@@ -10,6 +10,7 @@ export function useGroupsList(userProfileId?: string) {
   const profileId = userProfileId || profile?.id || 'offline_primary';
 
   const [groups, setGroups] = useState<Group[]>([]);
+  const [pendingGroupIds, setPendingGroupIds] = useState<Set<string>>(new Set());
   const [groupSpendingMap, setGroupSpendingMap] = useState<Record<string, number>>({});
   const [totalActiveSpending, setTotalActiveSpending] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -29,7 +30,16 @@ export function useGroupsList(userProfileId?: string) {
       setIsRefreshing(true);
     }
     try {
-      const list = await app.groupRepo.getGroups(profileId);
+      if (isRefresh) {
+        await app.groupRepo.syncMyJoinStatuses(profileId);
+      } else {
+        // Non-blocking background sync so local Groups render instantly
+        void app.groupRepo.syncMyJoinStatuses(profileId).catch(() => {});
+      }
+      const [list, pendingSet] = await Promise.all([
+        app.groupRepo.getGroups(profileId),
+        app.groupRepo.getPendingJoinGroupIds(profileId),
+      ]);
       const spendingEntries = await Promise.all(
         list.map(async (g) => {
           try {
@@ -53,6 +63,7 @@ export function useGroupsList(userProfileId?: string) {
 
       if (isMountedRef.current) {
         setGroups(list);
+        setPendingGroupIds(pendingSet);
         setGroupSpendingMap(nextMap);
         setTotalActiveSpending(toRupees(totalPaise));
       }
@@ -92,6 +103,7 @@ export function useGroupsList(userProfileId?: string) {
 
   return {
     groups,
+    pendingGroupIds,
     groupSpendingMap,
     totalActiveSpending,
     isLoading,

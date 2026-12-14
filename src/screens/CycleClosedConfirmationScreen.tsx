@@ -54,11 +54,32 @@ export const CycleClosedConfirmationScreen: React.FC = () => {
     async function loadCycle() {
       if (!app) return;
       try {
-        const c = await app.db.get<ExpenseCycle>(
-          'SELECT * FROM expense_cycles WHERE id = ?',
-          [cycleId]
-        );
-        if (c) setCycle(c);
+        const row = await app.db.get<{
+          id: string;
+          group_id: string;
+          cycle_number: number;
+          cycle_title: string;
+          start_date: string;
+          end_date?: string;
+          status: ExpenseCycle['status'];
+          total_spending: number;
+          created_at: string;
+          updated_at: string;
+        }>('SELECT * FROM expense_cycles WHERE id = ?', [cycleId]);
+        if (row) {
+          setCycle({
+            id: row.id,
+            groupId: row.group_id,
+            cycleNumber: Number(row.cycle_number) || 1,
+            cycleTitle: row.cycle_title || 'Closed Cycle',
+            startDate: row.start_date,
+            status: row.status,
+            totalSpending: Number(row.total_spending) || 0,
+            syncStatus: 'synced',
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+          });
+        }
       } catch (err) {
         console.warn('Failed to load closed cycle:', err);
       }
@@ -86,8 +107,8 @@ export const CycleClosedConfirmationScreen: React.FC = () => {
           </Text>
         </View>
 
-        <View style={styles.banner}>
-          <Text style={styles.bannerText}>
+        <View style={[styles.banner, { backgroundColor: colors.brandTint }]}>
+          <Text style={[styles.bannerText, { color: colors.brandPrimary }]}>
             ✨ Fresh Cycle #{cycle ? cycle.cycleNumber + 1 : 2} is now active starting at ₹0.00
           </Text>
         </View>
@@ -134,7 +155,7 @@ export const CycleClosedConfirmationScreen: React.FC = () => {
         </View>
 
         <TouchableOpacity
-          style={styles.doneBtn}
+          style={[styles.doneBtn, { backgroundColor: colors.brandPrimary }]}
           onPress={() => navigation.navigate('MainTabs', { screen: 'Circles' })}
           activeOpacity={0.8}
         >
