@@ -11,10 +11,18 @@
       --surface: #FFFFFF;
       --ink: #1E1B4B;
       --muted: #475569;
+      --khata-red: #DC2626;
+      --circle-blue: #2563EB;
       --indigo: #4338CA;
+      --teal: #0D9488;
+      --coral: #E11D48;
+      --amber: #D97706;
+      --sky: #0284C7;
+      --lavender: #7C3AED;
       --border: #E5E0F5;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
@@ -23,78 +31,145 @@
       overflow-x: hidden;
       position: relative;
     }
-    .blob { position: fixed; border-radius: 999px; filter: blur(48px); z-index: -1; pointer-events: none; }
-    .blob-peach { top: -80px; left: -60px; width: 300px; height: 300px; background: rgba(251, 146, 60, 0.18); }
-    .blob-sky { top: -60px; right: -70px; width: 300px; height: 300px; background: rgba(56, 189, 248, 0.18); }
-    .blob-lav { bottom: -70px; right: -50px; width: 280px; height: 280px; background: rgba(168, 85, 247, 0.15); }
+    .blob { position: fixed; border-radius: 999px; filter: blur(52px); z-index: -1; pointer-events: none; }
+    .blob-peach { top: -80px; left: -60px; width: 300px; height: 300px; background: rgba(251, 146, 60, 0.20); }
+    .blob-sky { top: -60px; right: -70px; width: 300px; height: 300px; background: rgba(56, 189, 248, 0.20); }
+    .blob-lav { bottom: -70px; right: -50px; width: 280px; height: 280px; background: rgba(168, 85, 247, 0.16); }
 
-    .wrap { max-width: 840px; margin: 0 auto; padding: 32px 20px 64px; }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 28px 20px 64px; }
+
+    /* Header */
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 28px;
-      padding: 14px 20px;
-      background: rgba(255, 255, 255, 0.85);
+      margin-bottom: 26px;
+      padding: 12px 18px;
+      background: rgba(255, 255, 255, 0.88);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       flex-wrap: wrap;
       gap: 12px;
+      box-shadow: 0 4px 16px rgba(30, 27, 75, 0.04);
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 20px;
-      font-weight: 800;
-      color: var(--indigo);
+    .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; }
+    .brand img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; border: 1px solid #C7D2FE; }
+    .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+    .wordmark { font-size: 21px; font-weight: 900; letter-spacing: -0.5px; }
+    .khata { color: var(--khata-red); }
+    .circle { color: var(--circle-blue); }
+    .brand-sub { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.2px; }
+
+    nav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    nav a {
+      color: var(--muted);
       text-decoration: none;
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 6px 12px;
+      border-radius: 999px;
     }
-    .brand-badge {
-      width: 32px;
-      height: 32px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, #4338CA, #0D9488);
-      color: #FFF;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 16px;
-      font-weight: 900;
-    }
-    nav a { color: var(--muted); text-decoration: none; font-weight: 700; margin-left: 18px; font-size: 14px; }
-    nav a:hover { color: var(--indigo); }
-    .card {
-      background: var(--surface);
-      border: 1.5px solid #C7D2FE;
-      border-radius: 22px;
-      padding: 32px 28px;
-      box-shadow: 0 10px 28px rgba(67, 56, 202, 0.06);
+    nav a:hover, nav a.active { background: #EEF2FF; color: var(--indigo); }
+
+    /* Hero Card */
+    .hero-card {
+      background: linear-gradient(135deg, #FFFFFF 0%, #FFFBEB 55%, #F5F3FF 100%);
+      border: 1.5px solid #FDE68A;
+      border-radius: 24px;
+      padding: 30px 28px;
+      margin-bottom: 22px;
+      box-shadow: 0 12px 30px rgba(217, 119, 6, 0.08);
     }
     .pill {
       display: inline-block;
       background: #FEF3C7;
       color: #B45309;
+      border: 1px solid #FCD34D;
       font-size: 11.5px;
       font-weight: 800;
       padding: 4px 12px;
       border-radius: 999px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       letter-spacing: 0.4px;
     }
-    h1 { font-size: 30px; margin-bottom: 6px; letter-spacing: -0.4px; }
-    .updated { font-size: 13px; color: var(--muted); margin-bottom: 22px; }
-    .section {
-      padding: 16px 18px;
-      border-radius: 14px;
-      background: #FAF9FF;
-      border: 1px solid var(--border);
-      margin-bottom: 14px;
+    h1 { font-size: 32px; margin-bottom: 6px; letter-spacing: -0.5px; }
+    .updated { font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 16px; }
+
+    .glance-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
     }
-    h2 { font-size: 16.5px; margin-bottom: 6px; color: var(--ink); }
+    .glance-item {
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 13px;
+    }
+    .glance-item strong { display: block; color: var(--ink); margin-bottom: 2px; }
+    .glance-item span { color: var(--muted); }
+
+    /* Quick Jump Pills */
+    .toc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .toc a {
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--indigo);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    .toc a:hover { background: #EEF2FF; border-color: #C7D2FE; }
+
+    /* Section Cards */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--indigo);
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+    }
+    .sec-indigo { border-left-color: var(--indigo); }
+    .sec-amber { border-left-color: var(--amber); }
+    .sec-teal { border-left-color: var(--teal); }
+    .sec-coral { border-left-color: var(--coral); }
+    .sec-sky { border-left-color: var(--sky); }
+    .sec-lav { border-left-color: var(--lavender); }
+
+    .sec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .sec-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    h2 { font-size: 17px; color: var(--ink); }
     p { font-size: 14.5px; color: var(--muted); margin-bottom: 0; }
-    a { color: var(--indigo); font-weight: 600; }
+    a { color: var(--indigo); font-weight: 700; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding-top: 22px;
+      margin-top: 28px;
+      font-size: 13.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
   </style>
 </head>
 <body>
@@ -105,57 +180,124 @@
   <div class="wrap">
     <header>
       <a class="brand" href="./index.html">
-        <img src="./icon.png" alt="KhataCircle Icon" style="width:34px;height:34px;border-radius:9px;object-fit:cover;border:1px solid #C7D2FE;" />
-        <span>KhataCircle</span>
+        <img src="./icon.png" alt="KhataCircle Icon" />
+        <div class="brand-text">
+          <span class="wordmark"><span class="khata">Khata</span><span class="circle">Circle</span></span>
+          <span class="brand-sub">Hisaab Barabar &bull; Shared Circles</span>
+        </div>
       </a>
       <nav>
         <a href="./index.html">Home</a>
         <a href="./privacy.html">Privacy Policy</a>
-        <a href="./terms.html">Terms of Service</a>
+        <a class="active" href="./terms.html">Terms of Service</a>
+        <a href="https://github.com/Deo-Mohan/KhataCircle" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </header>
 
-    <main class="card">
-      <span class="pill">TERMS &amp; CONDITIONS</span>
+    <section class="hero-card">
+      <span class="pill">CLEAR &amp; FAIR TERMS</span>
       <h1>Terms of Service</h1>
-      <p class="updated">Effective Date: December 2026</p>
+      <p class="updated">Effective Date: December 2026 &bull; Applies to <strong class="khata">Khata</strong><strong class="circle">Circle</strong></p>
+      <p>
+        By using <strong class="khata">Khata</strong><strong class="circle">Circle</strong>, you agree to these straightforward terms designed to keep personal bookkeeping and shared Circles reliable for everyone.
+      </p>
+      <div class="glance-grid">
+        <div class="glance-item">
+          <strong>&#128210; Bookkeeping Utility</strong>
+          <span>Records balances &amp; splits; not a bank or wallet</span>
+        </div>
+        <div class="glance-item">
+          <strong>&#128190; Your Data &amp; Backups</strong>
+          <span>Export JSON or use Drive backup anytime</span>
+        </div>
+        <div class="glance-item">
+          <strong>&#9889; Verify UPI Payments</strong>
+          <span>Always confirm recipient &amp; amount in your UPI app</span>
+        </div>
+      </div>
+    </section>
 
-      <div class="section">
+    <div class="toc">
+      <a href="#purpose">1. Purpose</a>
+      <a href="#backups">2. Records &amp; Backups</a>
+      <a href="#upi">3. Circles &amp; UPI</a>
+      <a href="#acceptable-use">4. Acceptable Use</a>
+      <a href="#open-source">5. Open Source</a>
+      <a href="#contact">6. Contact</a>
+    </div>
+
+    <section id="purpose" class="section sec-indigo">
+      <div class="sec-head">
+        <span class="sec-badge" style="background:#EEF2FF;">&#128214;</span>
         <h2>1. Purpose of KhataCircle</h2>
-        <p>
-          KhataCircle is a personal bookkeeping, shopping checklist, and group expense-tracking tool. It helps you record balances and calculate splits, and does not process bank transfers or act as a financial institution.
-        </p>
       </div>
+      <p>
+        KhataCircle is a personal bookkeeping, offline shopping checklist, and group expense-tracking tool. It helps you record balances and calculate splits, and does not process bank transfers or act as a regulated financial institution.
+      </p>
+    </section>
 
-      <div class="section">
+    <section id="backups" class="section sec-amber">
+      <div class="sec-head">
+        <span class="sec-badge" style="background:#FEF3C7;">&#128190;</span>
         <h2>2. Your Responsibility for Records &amp; Backups</h2>
-        <p>
-          Because Personal Khata data is stored offline on your device, you are responsible for maintaining backups (via JSON export or optional cloud/Google Drive backup) before uninstalling the app or resetting your device.
-        </p>
       </div>
+      <p>
+        Because Personal Khata data is stored offline on your device, you are responsible for maintaining backups (via JSON export or optional compressed Google Drive backup) before uninstalling the app or resetting your device.
+      </p>
+    </section>
 
-      <div class="section">
+    <section id="upi" class="section sec-teal">
+      <div class="sec-head">
+        <span class="sec-badge" style="background:#CCFBF1;">&#9889;</span>
         <h2>3. Shared Circles &amp; UPI Payments</h2>
-        <p>
-          Settlement amounts and UPI links generated by KhataCircle are informational conveniences based on entries recorded by Circle members. Always verify the recipient and amount in your UPI app before completing a payment.
-        </p>
       </div>
+      <p>
+        Settlement amounts and UPI deep links or QR codes generated by KhataCircle are informational conveniences based on entries recorded by Circle members. Always verify the recipient name, UPI ID, and amount inside your UPI app before completing a payment.
+      </p>
+    </section>
 
-      <div class="section">
+    <section id="acceptable-use" class="section sec-coral">
+      <div class="sec-head">
+        <span class="sec-badge" style="background:#FFE4E6;">&#128737;&#65039;</span>
         <h2>4. Acceptable Use</h2>
-        <p>
-          You agree not to misuse the service, attempt unauthorized access to other users&rsquo; Circles, or use automated tools to overload cloud synchronization endpoints.
-        </p>
       </div>
+      <p>
+        You agree not to misuse the service, attempt unauthorized access to other users&rsquo; Circles, or use automated tools to overload cloud synchronization endpoints.
+      </p>
+    </section>
 
-      <div class="section" style="margin-bottom: 0;">
-        <h2>5. Contact</h2>
-        <p>
-          Questions regarding these Terms may be sent to
-          <a href="mailto:krishnamohan813104@gmail.com">krishnamohan813104@gmail.com</a>.
-        </p>
+    <section id="open-source" class="section sec-sky">
+      <div class="sec-head">
+        <span class="sec-badge" style="background:#E0F2FE;">&#128187;</span>
+        <h2>5. Software Provided &ldquo;As Is&rdquo;</h2>
       </div>
-    </main>
+      <p>
+        KhataCircle is provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis without warranties of any kind. Source code and release artifacts are hosted on <a href="https://github.com/Deo-Mohan/KhataCircle" target="_blank" rel="noopener">GitHub</a>.
+      </p>
+    </section>
+
+    <section id="contact" class="section sec-lav">
+      <div class="sec-head">
+        <span class="sec-badge" style="background:#EDE9FE;">&#9993;&#65039;</span>
+        <h2>6. Contact</h2>
+      </div>
+      <p>
+        Questions regarding these Terms may be sent to
+        <a href="mailto:krishnamohan813104@gmail.com">krishnamohan813104@gmail.com</a>.
+      </p>
+    </section>
+
+    <footer>
+      <span>
+        &copy; 2026 <strong class="khata">Khata</strong><strong class="circle">Circle</strong> &bull; Offline-First Bookkeeping
+      </span>
+      <span>
+        <a href="./index.html">Home</a> &middot;
+        <a href="./privacy.html">Privacy Policy</a> &middot;
+        <a href="https://github.com/Deo-Mohan/KhataCircle/blob/main/docs/PRODUCT_ARCHITECTURE.md" target="_blank" rel="noopener">Docs</a> &middot;
+        <a href="https://github.com/Deo-Mohan/KhataCircle#readme" target="_blank" rel="noopener">README</a>
+      </span>
+    </footer>
   </div>
 </body>
 </html>

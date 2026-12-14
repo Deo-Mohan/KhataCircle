@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KhataCircle — Offline-First Personal Khata &amp; Group Expense Circles</title>
+  <title>KhataCircle — Offline-First Personal Khata &amp; Shared Expense Circles</title>
   <link rel="icon" type="image/png" href="./icon.png" />
   <style>
     :root {
@@ -11,6 +11,8 @@
       --surface: #FFFFFF;
       --ink: #1E1B4B;
       --muted: #475569;
+      --khata-red: #DC2626;
+      --circle-blue: #2563EB;
       --indigo: #4338CA;
       --teal: #0D9488;
       --coral: #E11D48;
@@ -20,6 +22,7 @@
       --border: #E5E0F5;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
@@ -28,11 +31,12 @@
       overflow-x: hidden;
       position: relative;
     }
+
     /* Ambient Pastel Mesh Washes */
     .blob {
       position: fixed;
       border-radius: 999px;
-      filter: blur(48px);
+      filter: blur(52px);
       z-index: -1;
       pointer-events: none;
     }
@@ -41,61 +45,68 @@
     .blob-mint { bottom: -80px; left: -50px; width: 320px; height: 320px; background: rgba(20, 184, 166, 0.18); }
     .blob-lav { bottom: 10%; right: -60px; width: 280px; height: 280px; background: rgba(168, 85, 247, 0.16); }
 
-    .wrap { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 64px; }
+
+    /* Header */
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 36px;
-      padding: 14px 20px;
-      background: rgba(255, 255, 255, 0.85);
+      margin-bottom: 28px;
+      padding: 12px 18px;
+      background: rgba(255, 255, 255, 0.88);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       flex-wrap: wrap;
       gap: 12px;
+      box-shadow: 0 4px 16px rgba(30, 27, 75, 0.04);
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
-      font-size: 21px;
-      font-weight: 800;
-      letter-spacing: -0.4px;
-      color: var(--indigo);
+      gap: 11px;
       text-decoration: none;
     }
-    .brand-badge {
-      width: 34px;
-      height: 34px;
+    .brand img {
+      width: 38px;
+      height: 38px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #4338CA, #0D9488);
-      color: #FFF;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 17px;
-      font-weight: 900;
+      object-fit: cover;
+      border: 1px solid #C7D2FE;
     }
+    .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+    .wordmark { font-size: 21px; font-weight: 900; letter-spacing: -0.5px; }
+    .khata { color: var(--khata-red); }
+    .circle { color: var(--circle-blue); }
+    .brand-sub { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.2px; }
+
+    nav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
     nav a {
       color: var(--muted);
       text-decoration: none;
       font-weight: 700;
-      margin-left: 18px;
-      font-size: 14px;
+      font-size: 13.5px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      transition: background 0.15s ease, color 0.15s ease;
     }
-    nav a:hover { color: var(--indigo); }
+    nav a:hover { background: #EEF2FF; color: var(--indigo); }
+    nav a.active { background: #EEF2FF; color: var(--indigo); }
 
+    /* Hero */
     .hero {
       background: linear-gradient(135deg, #FFFFFF 0%, #F5F3FF 55%, #F0FDFA 100%);
       border: 1.5px solid #C7D2FE;
-      border-radius: 24px;
-      padding: 40px 30px;
-      margin-bottom: 28px;
-      box-shadow: 0 12px 32px rgba(67, 56, 202, 0.08);
+      border-radius: 26px;
+      padding: 38px 30px;
+      margin-bottom: 22px;
+      box-shadow: 0 14px 34px rgba(67, 56, 202, 0.08);
     }
     .pill {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       background: #FEF3C7;
       color: #B45309;
       border: 1px solid #FCD34D;
@@ -103,35 +114,56 @@
       font-weight: 800;
       padding: 5px 14px;
       border-radius: 999px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       letter-spacing: 0.4px;
     }
-    h1 { font-size: 36px; line-height: 1.18; margin-bottom: 14px; letter-spacing: -0.6px; }
-    .lead { font-size: 16.5px; color: var(--muted); max-width: 680px; margin-bottom: 24px; }
-    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    h1 { font-size: 36px; line-height: 1.16; margin-bottom: 14px; letter-spacing: -0.7px; }
+    .lead { font-size: 16.5px; color: var(--muted); max-width: 720px; margin-bottom: 24px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .btn {
-      display: inline-block;
-      padding: 13px 22px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
       border-radius: 14px 0 14px 0;
       font-weight: 800;
       text-decoration: none;
-      font-size: 14.5px;
-      transition: transform 0.15s ease;
+      font-size: 14px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-    .btn:hover { transform: translateY(-1px); }
+    .btn:hover { transform: translateY(-1.5px); }
     .btn-primary { background: var(--indigo); color: #FFFFFF; box-shadow: 0 6px 16px rgba(67, 56, 202, 0.25); }
     .btn-mint { background: #CCFBF1; color: #0F766E; border: 1px solid #5EEAD4; }
-    .btn-coral { background: #FFE4E6; color: #BE123C; border: 1px solid #FDA4AF; }
+    .btn-sky { background: #E0F2FE; color: #0369A1; border: 1px solid #7DD3FC; }
+    .btn-amber { background: #FEF3C7; color: #B45309; border: 1px solid #FCD34D; }
+    .btn-dark { background: #1E1B4B; color: #FFFFFF; box-shadow: 0 6px 16px rgba(30, 27, 75, 0.22); }
+
+    /* Stats / Trust Strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+    }
+    .stat-num { font-size: 18px; font-weight: 900; color: var(--indigo); margin-bottom: 2px; }
+    .stat-lbl { font-size: 13px; color: var(--muted); font-weight: 600; }
 
     .section-title {
-      font-size: 20px;
-      font-weight: 800;
+      font-size: 21px;
+      font-weight: 900;
       margin: 30px 0 14px;
-      letter-spacing: -0.3px;
+      letter-spacing: -0.4px;
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
       gap: 16px;
       margin-bottom: 28px;
     }
@@ -162,6 +194,27 @@
     .card h3 { font-size: 16.5px; margin-bottom: 6px; }
     .card p { font-size: 14px; color: var(--muted); }
 
+    /* Two-column Split & Engine Showcase */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 13.5px;
+    }
+    .list-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .list-item strong { color: var(--ink); white-space: nowrap; }
+    .list-item span { color: var(--muted); text-align: right; }
+
+    /* Themes Bar */
     .themes-bar {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -172,7 +225,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      margin-bottom: 32px;
+      margin-bottom: 30px;
     }
     .theme-pills { display: flex; flex-wrap: wrap; gap: 8px; }
     .tpill {
@@ -183,6 +236,25 @@
       border: 1px solid var(--border);
     }
 
+    /* Bottom GitHub Star & Docs CTA */
+    .oss-banner {
+      background: linear-gradient(135deg, #EEF2FF 0%, #F0FDFA 50%, #FEF3C7 100%);
+      border: 1.5px solid #C7D2FE;
+      border-radius: 22px;
+      padding: 28px 26px;
+      margin: 30px 0 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      box-shadow: 0 10px 28px rgba(67, 56, 202, 0.07);
+    }
+    .oss-copy h2 { font-size: 20px; font-weight: 900; margin-bottom: 4px; }
+    .oss-copy p { font-size: 14px; color: var(--muted); max-width: 500px; }
+    .oss-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .star-badge-link { display: inline-flex; align-items: center; }
+
     footer {
       border-top: 1px solid var(--border);
       padding-top: 22px;
@@ -190,10 +262,12 @@
       color: var(--muted);
       display: flex;
       justify-content: space-between;
+      align-items: center;
       flex-wrap: wrap;
       gap: 12px;
     }
     footer a { color: var(--indigo); text-decoration: none; font-weight: 700; }
+    footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -205,90 +279,151 @@
   <div class="wrap">
     <header>
       <a class="brand" href="./index.html">
-        <img src="./icon.png" alt="KhataCircle Icon" style="width:36px;height:36px;border-radius:10px;object-fit:cover;border:1px solid #C7D2FE;" />
-        <span>KhataCircle</span>
+        <img src="./icon.png" alt="KhataCircle Icon" />
+        <div class="brand-text">
+          <span class="wordmark"><span class="khata">Khata</span><span class="circle">Circle</span></span>
+          <span class="brand-sub">Hisaab Barabar &bull; Shared Circles</span>
+        </div>
       </a>
       <nav>
-        <a href="./index.html">Home</a>
+        <a class="active" href="./index.html">Home</a>
         <a href="./privacy.html">Privacy Policy</a>
         <a href="./terms.html">Terms of Service</a>
+        <a href="https://github.com/Deo-Mohan/KhataCircle" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </header>
 
     <section class="hero">
       <span class="pill">v2.1.0 &bull; OFFLINE-FIRST LEDGER &amp; EXPENSE CIRCLES</span>
-      <h1>Personal Khata &amp; Shared Group Expenses, Built for Zero Clutter</h1>
+      <h1>
+        Personal <span class="khata">Khata</span> &amp; Shared <span class="circle">Circles</span>, Built for Zero Clutter
+      </h1>
       <p class="lead">
-        Track 1-on-1 credit (You Gave / You Got), split shared group bills with 5 settlement engines, check off your Shopping List, and keep compressed receipts—100% offline-first with optional cloud sync.
+        Track 1-on-1 credit (You Gave / You Got), split shared group bills six ways with five smart settlement engines, check off your Shopping List, and keep zoomable compressed receipts&mdash;100% offline-first on SQLite with optional Supabase Circle sync and Google Drive backup.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Deo-Mohan/KhataCircle/releases">Download Android APK</a>
-        <a class="btn btn-mint" href="./privacy.html">Privacy Policy</a>
-        <a class="btn btn-coral" href="./terms.html">Terms of Service</a>
+        <a class="btn btn-primary" href="https://github.com/Deo-Mohan/KhataCircle/releases" target="_blank" rel="noopener">
+          &#11015;&#65039; Download Android APK
+        </a>
+        <a class="btn btn-mint" href="https://github.com/Deo-Mohan/KhataCircle/blob/main/docs/PRODUCT_ARCHITECTURE.md" target="_blank" rel="noopener">
+          &#128216; Architecture &amp; Docs
+        </a>
+        <a class="btn btn-sky" href="https://github.com/Deo-Mohan/KhataCircle#readme" target="_blank" rel="noopener">
+          &#128196; Read README
+        </a>
       </div>
     </section>
 
-    <h2 class="section-title">Everything Inside KhataCircle</h2>
+    <section class="stats-strip">
+      <div class="stat-box">
+        <div class="stat-num">100% Offline-First</div>
+        <div class="stat-lbl">Local SQLite ledger &mdash; zero internet needed</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" style="color:var(--teal);">6 Split Modes</div>
+        <div class="stat-lbl">Equal, %, Custom ₹, Itemized, 1x/2x, &plusmn;₹</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" style="color:var(--coral);">5 Settlement Engines</div>
+        <div class="stat-lbl">Classic, Advance, Pool, Exact-Match, Bill-by-Bill</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" style="color:var(--amber);">7 Languages</div>
+        <div class="stat-lbl">Hinglish, English + ~6 KB regional packs</div>
+      </div>
+    </section>
+
+    <h2 class="section-title">Everything Inside <span class="khata">Khata</span><span class="circle">Circle</span></h2>
     <section class="grid">
       <div class="card card-indigo">
-        <div class="icon-chip" style="background:#EEF2FF;">📖</div>
+        <div class="icon-chip" style="background:#EEF2FF;">&#128214;</div>
         <h3>Personal Khata &amp; Cashflow</h3>
-        <p>Instant You Gave / You Got tracking, monthly Gave/Got/Net summary pill, quick Cash &amp; UPI filters, and a 2-minute duplicate-entry guard.</p>
+        <p>Instant You Gave / You Got tracking, monthly Gave/Got/Net summary pill, quick Cash &amp; UPI filters, 1-tap Full Settlement, and a 2-minute duplicate-entry guard.</p>
       </div>
       <div class="card card-teal">
-        <div class="icon-chip" style="background:#CCFBF1;">🤝</div>
+        <div class="icon-chip" style="background:#CCFBF1;">&#129309;</div>
         <h3>Shared Circles &amp; QR Join</h3>
         <p>Create Circles with 8-character invite codes &amp; QR, owner approval controls, recurring bills, 6 split modes, and immutable Past Cycle reports.</p>
       </div>
       <div class="card card-amber">
-        <div class="icon-chip" style="background:#FEF3C7;">🛒</div>
+        <div class="icon-chip" style="background:#FEF3C7;">&#128722;</div>
         <h3>Offline Shopping List</h3>
-        <p>Add items with optional price &amp; default quantity 1, cross off bought items, multi-select delete, or Uncheck All from the 3-dot menu.</p>
+        <p>Add items with optional price &amp; default quantity 1, cross off bought items, multi-select delete with confirmation, or Uncheck All from the 3-dot menu.</p>
       </div>
       <div class="card card-coral">
-        <div class="icon-chip" style="background:#FFE4E6;">🔍</div>
+        <div class="icon-chip" style="background:#FFE4E6;">&#128269;</div>
         <h3>Zoomable Smart Receipts</h3>
-        <p>On-device photo compression (~150 KB), automatic note + date naming, 2-finger pinch &amp; double-tap zoom (1x–4x), Save, and Share.</p>
+        <p>On-device photo compression (~150 KB), automatic note + date naming, 2-finger pinch &amp; double-tap zoom (1x&ndash;4x), Save to gallery, and Share.</p>
       </div>
       <div class="card card-sky">
-        <div class="icon-chip" style="background:#E0F2FE;">🌐</div>
+        <div class="icon-chip" style="background:#E0F2FE;">&#127760;</div>
         <h3>Downloadable Language Packs</h3>
-        <p>Hinglish &amp; English built in, plus tiny ~6 KB offline packs for Hindi, Marathi, Gujarati, Tamil, and Bengali—zero app bloat.</p>
+        <p>Hinglish &amp; English built in, plus tiny ~6 KB offline packs for Hindi, Marathi, Gujarati, Tamil, and Bengali&mdash;zero app bloat.</p>
       </div>
       <div class="card card-lav">
-        <div class="icon-chip" style="background:#EDE9FE;">🛡️</div>
-        <h3>Privacy Mode &amp; 30-Day Bin</h3>
-        <p>1-second hold-to-peek masked balances, 4-digit PIN &amp; Biometric lock, Unified Recycle Bin with 30-day retention, and full JSON backups.</p>
+        <div class="icon-chip" style="background:#EDE9FE;">&#128737;&#65039;</div>
+        <h3>Privacy Mode &amp; Drive Backup</h3>
+        <p>1-second hold-to-peek masked balances, 4-digit PIN &amp; Biometrics, 30-day Unified Recycle Bin, JSON/PDF/CSV/Tally XML exports, and compressed Google Drive backup.</p>
+      </div>
+    </section>
+
+    <h2 class="section-title">Smart Splitting &amp; Settlement Engines</h2>
+    <section class="two-col">
+      <div class="card card-teal">
+        <h3 style="margin-bottom:10px;">&#9889; 6 Group Split Methods</h3>
+        <div class="list-item"><strong>Equal (=)</strong><span>Splits evenly with exact paise distribution</span></div>
+        <div class="list-item"><strong>Percentage (%)</strong><span>Custom % per member validated to 100%</span></div>
+        <div class="list-item"><strong>Custom (₹)</strong><span>Explicit rupee amounts per participant</span></div>
+        <div class="list-item"><strong>Itemized Bill</strong><span>Assign line items + pro-rated tax/delivery</span></div>
+        <div class="list-item"><strong>Shares (1x, 2x)</strong><span>Multiplier-based split for couples/nights</span></div>
+        <div class="list-item"><strong>Equal &plusmn; ₹</strong><span>Per-member adjustments + equal remainder</span></div>
+      </div>
+
+      <div class="card card-indigo">
+        <h3 style="margin-bottom:10px;">&#129504; 5 Settlement Engines</h3>
+        <div class="list-item"><strong>Classic</strong><span>Direct pairwise bilateral netting (A &harr; B)</span></div>
+        <div class="list-item"><strong>Advance</strong><span>Greedy min-cash-flow (fewest transfers)</span></div>
+        <div class="list-item"><strong>Single-Pool</strong><span>Routes all dues via one Group Treasurer</span></div>
+        <div class="list-item"><strong>Exact-Match</strong><span>Matches 1-to-1 &amp; 3-way zero-sum subgroups</span></div>
+        <div class="list-item"><strong>Expense-by-Expense</strong><span>Strict un-netted bill-by-bill reimbursement</span></div>
       </div>
     </section>
 
     <section class="themes-bar">
       <div>
-        <strong style="font-size:15px; display:block;">5 Thoughtful Themes</strong>
+        <strong style="font-size:15.5px; display:block;">5 Thoughtful Themes + Frosted Glass Blur</strong>
         <span style="font-size:13px; color:var(--muted);">Switch anytime in Settings &rarr; Appearance &amp; Display</span>
       </div>
       <div class="theme-pills">
-        <span class="tpill" style="background:#FDFBF7; color:#0F172A;">☀️ Light</span>
-        <span class="tpill" style="background:#F9EBDE; color:#4A2E2B;">🪵 Walnut &amp; Linen</span>
-        <span class="tpill" style="background:#0F172A; color:#F8FAFC;">🌙 Dark</span>
-        <span class="tpill" style="background:#1E2128; color:#C9CED6;">🕯️ Night Dim</span>
-        <span class="tpill" style="background:#F3F0FF; color:#4338CA; border-color:#A5B4FC;">🎨 Pastel Pop</span>
+        <span class="tpill" style="background:#FDFBF7; color:#0F172A;">&#9728;&#65039; Light</span>
+        <span class="tpill" style="background:#F9EBDE; color:#4A2E2B;">&#129717; Walnut &amp; Linen</span>
+        <span class="tpill" style="background:#0F172A; color:#F8FAFC;">&#127769; Dark</span>
+        <span class="tpill" style="background:#1E2128; color:#C9CED6;">&#128367;&#65039; Night Dim</span>
+        <span class="tpill" style="background:#F3F0FF; color:#4338CA; border-color:#A5B4FC;">&#127912; Pastel Pop</span>
       </div>
     </section>
 
     <h2 class="section-title">App Previews</h2>
-    <section class="grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));">
+    <section class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
       <div class="card" style="padding:12px; text-align:center;">
         <img src="./images/circle-workspace-light.png" alt="Circle Workspace" style="width:100%; border-radius:12px; border:1px solid var(--border); margin-bottom:8px;" />
         <p style="font-weight:700; color:var(--ink);">Shared Circle Workspace</p>
       </div>
       <div class="card" style="padding:12px; text-align:center;">
         <img src="./images/personal-khata-dark.png" alt="Personal Khata Dark" style="width:100%; border-radius:12px; border:1px solid var(--border); margin-bottom:8px;" />
-        <p style="font-weight:700; color:var(--ink);">Personal Khata</p>
+        <p style="font-weight:700; color:var(--ink);">Personal Khata (Dark)</p>
+      </div>
+      <div class="card" style="padding:12px; text-align:center;">
+        <img src="./images/circle-qr-invite.png" alt="QR & Circle Invite Code" style="width:100%; border-radius:12px; border:1px solid var(--border); margin-bottom:8px;" />
+        <p style="font-weight:700; color:var(--ink);">QR &amp; Circle Invite</p>
       </div>
       <div class="card" style="padding:12px; text-align:center;">
         <img src="./images/customer-analytics.png" alt="Customer Analytics" style="width:100%; border-radius:12px; border:1px solid var(--border); margin-bottom:8px;" />
-        <p style="font-weight:700; color:var(--ink);">Analytics &amp; Charts</p>
+        <p style="font-weight:700; color:var(--ink);">Customer Analytics</p>
+      </div>
+      <div class="card" style="padding:12px; text-align:center;">
+        <img src="./images/expense-breakdown.png" alt="Expense Breakdown" style="width:100%; border-radius:12px; border:1px solid var(--border); margin-bottom:8px;" />
+        <p style="font-weight:700; color:var(--ink);">Expense Breakdown</p>
       </div>
       <div class="card" style="padding:12px; text-align:center;">
         <img src="./images/settings-walnut-theme.png" alt="Settings & Themes" style="width:100%; border-radius:12px; border:1px solid var(--border); margin-bottom:8px;" />
@@ -296,11 +431,38 @@
       </div>
     </section>
 
+    <section class="oss-banner">
+      <div class="oss-copy">
+        <h2>Like <span class="khata">Khata</span><span class="circle">Circle</span>? Support on GitHub!</h2>
+        <p>
+          Explore the source code, read the full architecture &amp; feature guide, or give the repository a star to help others discover offline-first bookkeeping.
+        </p>
+      </div>
+      <div class="oss-actions">
+        <a class="btn btn-dark" href="https://github.com/Deo-Mohan/KhataCircle" target="_blank" rel="noopener">
+          &#11088; Star on GitHub
+        </a>
+        <a class="star-badge-link" href="https://github.com/Deo-Mohan/KhataCircle/stargazers" target="_blank" rel="noopener" title="GitHub Stars">
+          <img src="https://img.shields.io/github/stars/Deo-Mohan/KhataCircle?style=for-the-badge&amp;logo=github&amp;color=4338CA&amp;labelColor=1E1B4B" alt="GitHub Stars" style="height:40px; border-radius:10px;" />
+        </a>
+        <a class="btn btn-mint" href="https://github.com/Deo-Mohan/KhataCircle/blob/main/docs/PRODUCT_ARCHITECTURE.md" target="_blank" rel="noopener">
+          &#128216; Docs
+        </a>
+        <a class="btn btn-amber" href="https://github.com/Deo-Mohan/KhataCircle#readme" target="_blank" rel="noopener">
+          &#128196; README
+        </a>
+      </div>
+    </section>
+
     <footer>
-      <span>&copy; 2026 KhataCircle &bull; Built for Offline-First Bookkeeping</span>
+      <span>
+        &copy; 2026 <strong class="khata">Khata</strong><strong class="circle">Circle</strong> &bull; Built for Offline-First Bookkeeping
+      </span>
       <span>
         <a href="./privacy.html">Privacy Policy</a> &middot;
         <a href="./terms.html">Terms of Service</a> &middot;
+        <a href="https://github.com/Deo-Mohan/KhataCircle/blob/main/docs/PRODUCT_ARCHITECTURE.md" target="_blank" rel="noopener">Docs</a> &middot;
+        <a href="https://github.com/Deo-Mohan/KhataCircle#readme" target="_blank" rel="noopener">README</a> &middot;
         <a href="mailto:krishnamohan813104@gmail.com">Support</a>
       </span>
     </footer>
