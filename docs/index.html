@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KhataCircle — Offline-First Personal Khata &amp; Group Expense Circles</title>
+  <style>
+    :root {
+      --bg: #FAF7F2;
+      --surface: #FFFFFF;
+      --ink: #0F172A;
+      --muted: #475569;
+      --brand: #4338CA;
+      --teal: #0D9488;
+      --coral: #E11D48;
+      --border: #E2E8F0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 36px 20px 64px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 40px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; color: var(--brand); }
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 600;
+      margin-left: 18px;
+      font-size: 14px;
+    }
+    nav a:hover { color: var(--brand); }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 28px;
+      margin-bottom: 28px;
+    }
+    .pill {
+      display: inline-block;
+      background: #EEF2FF;
+      color: var(--brand);
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+      letter-spacing: 0.4px;
+    }
+    h1 { font-size: 32px; line-height: 1.2; margin-bottom: 12px; letter-spacing: -0.5px; }
+    .lead { font-size: 16px; color: var(--muted); max-width: 640px; margin-bottom: 22px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-block;
+      padding: 12px 20px;
+      border-radius: 12px 0 12px 0;
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .btn-primary { background: var(--brand); color: #FFFFFF; }
+    .btn-secondary { background: #F1F5F9; color: var(--ink); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .card h3 { font-size: 16px; margin-bottom: 6px; }
+    .card p { font-size: 14px; color: var(--muted); }
+    footer {
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    footer a { color: var(--brand); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">KhataCircle</div>
+      <nav>
+        <a href="./index.html">Home</a>
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="./terms.html">Terms of Service</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <span class="pill">OFFLINE-FIRST LEDGER &amp; EXPENSE CIRCLES</span>
+      <h1>Simple Personal Khata &amp; Shared Group Expenses</h1>
+      <p class="lead">
+        KhataCircle helps individuals, shopkeepers, flatmates, and friends track personal credit (You Gave / You Got), split shared group bills, manage shopping checklists, and settle up cleanly—even offline.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Deo-Mohan/KhataCircle/releases">Download APK</a>
+        <a class="btn btn-secondary" href="./privacy.html">Read Privacy Policy</a>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>Personal Khata (Offline-First)</h3>
+        <p>Track customer balances, monthly cashflow, compressed receipt photos, edit history, and 1-tap WhatsApp reminders locally on your device.</p>
+      </div>
+      <div class="card">
+        <h3>Shared Expense Circles</h3>
+        <p>Join via 8-character code or QR, split bills 6 ways, settle with 5 mathematical engines, and archive cycles into immutable reports.</p>
+      </div>
+      <div class="card">
+        <h3>Shopping List &amp; Multi-Language</h3>
+        <p>Track items with optional quantity and price, switch between 5 themes (including Night Dim &amp; Pastel Pop), and download lightweight language packs.</p>
+      </div>
+    </section>
+
+    <footer>
+      <span>&copy; 2026 KhataCircle</span>
+      <span>
+        <a href="./privacy.html">Privacy Policy</a> &middot;
+        <a href="./terms.html">Terms of Service</a> &middot;
+        <a href="mailto:krishnamohan813104@gmail.com">Contact Support</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>
