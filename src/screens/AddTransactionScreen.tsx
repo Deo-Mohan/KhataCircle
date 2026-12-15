@@ -50,6 +50,7 @@ import { dataEventHub } from '../core/DataEventHub';
 import { FrequentNoteSuggestions } from '../components/FrequentNoteSuggestions';
 import { FrequentNoteSuggestion, FrequentAmountSuggestion } from '../services/NoteSuggestionService';
 import { validateAmountInput } from '../utils/validators';
+import { formatCurrency } from '../utils/money';
 import { theme } from '../utils/theme';
 
 type RouteProps = RouteProp<RootStackParamList, 'AddTransaction'>;
@@ -68,7 +69,8 @@ export const AddTransactionScreen: React.FC = () => {
   const navigation = useNavigation();
   const { customerId, initialType = 'gave', editTransactionId, initialAmount, initialNote } = route.params;
   const isEditMode = Boolean(editTransactionId);
-  const { app, colors, isDarkMode } = useApp();
+  const { app, colors, isDarkMode, language } = useApp();
+  const isPureHinglish = language === 'hinglish';
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 8);
 
@@ -306,8 +308,10 @@ export const AddTransactionScreen: React.FC = () => {
           isWithinDuplicateWindow(lastTx.created_at)
         ) {
           const proceed = await confirmDuplicateEntry(
-            'Possible Duplicate Entry',
-            `You already recorded ₹${cleanAmount.toLocaleString('en-IN')} (${type === 'gave' ? 'You Gave' : 'You Got'}) for this customer just now. Save anyway?`
+            isPureHinglish ? 'Duplicate Entry Lag Rahi Hai' : 'Possible Duplicate Entry',
+            isPureHinglish
+              ? `Aapne abhi-abhi ${formatCurrency(cleanAmount)} (${type === 'gave' ? 'Aapne Diye' : 'Aapko Mile'}) is customer ke liye save kiya hai. Dubara save karein?`
+              : `You already recorded ${formatCurrency(cleanAmount)} (${type === 'gave' ? 'You Gave' : 'You Got'}) for this customer just now. Save anyway?`
           );
           if (!proceed) return;
         }
@@ -448,7 +452,7 @@ export const AddTransactionScreen: React.FC = () => {
                 isGave && styles.toggleBtnTextActive,
               ]}
             >
-              - YOU GAVE
+              {isPureHinglish ? '- AAPNE DIYE' : '- YOU GAVE'}
             </Text>
           </TouchableOpacity>
 
@@ -464,7 +468,7 @@ export const AddTransactionScreen: React.FC = () => {
                 !isGave && styles.toggleBtnTextActive,
               ]}
             >
-              + YOU RECEIVED
+              {isPureHinglish ? '+ AAPKO MILE' : '+ YOU RECEIVED'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -491,7 +495,13 @@ export const AddTransactionScreen: React.FC = () => {
 
           <View style={styles.amountContent}>
             <Text style={[styles.customerNotice, { color: colors.inkSecondary }]}>
-              {isGave ? 'You gave money to' : 'You received money from'}
+              {isPureHinglish
+                ? isGave
+                  ? 'Aapne paise diye'
+                  : 'Aapko paise mile'
+                : isGave
+                ? 'You gave money to'
+                : 'You received money from'}
             </Text>
             <Text style={[styles.customerNameBold, { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold }]} numberOfLines={1}>
               {customer?.name || 'Customer'}

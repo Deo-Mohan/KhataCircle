@@ -8,6 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleProp, View, ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { useApp } from '../context/AppContext';
+import { getCurrencySymbol } from '../utils/money';
 
 const BANK_CAPITAL_JSON = require('../../assets/bank-capital.json');
 
@@ -183,7 +184,7 @@ export const BankCapitalAnimation: React.FC<BankCapitalAnimationProps> = ({
         {/* Floating Coin */}
         <Circle cx={125} cy={104} r={14} fill={accentColor} stroke={strokeColor} strokeWidth={2.5} />
         <SvgText x={125} y={109} fontSize={14} fontWeight="bold" fill="#FFFFFF" textAnchor="middle">
-          ₹
+          {getCurrencySymbol()}
         </SvgText>
         {/* Ground */}
         <Line x1={18} y1={128} x2={142} y2={128} stroke={strokeColor} strokeWidth={2.5} strokeLinecap="round" />

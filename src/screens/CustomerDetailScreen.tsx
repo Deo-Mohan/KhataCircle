@@ -120,7 +120,9 @@ export const CustomerDetailScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { customerId } = route.params;
-  const { profile, app, colors, isDarkMode, themeMode, privacyMode, t } = useApp();
+  const { profile, app, colors, isDarkMode, themeMode, privacyMode, currency, language, t } = useApp();
+  const isHinglish = language === 'hinglish' || language === 'en_hinglish';
+  const isPureHinglish = language === 'hinglish';
   const [showReceiveQrModal, setShowReceiveQrModal] = useState(false);
   const [selectedTxEdits, setSelectedTxEdits] = useState<TransactionEdit[]>([]);
   const [selectedTxForEdits, setSelectedTxForEdits] = useState<PersonalTransaction | null>(null);
@@ -445,15 +447,21 @@ export const CustomerDetailScreen: React.FC = () => {
       ]}
     >
       <View style={styles.headerCol1}>
-        <Text style={[styles.headerCol1Text, { color: colors.inkSecondary }]}>ENTRIES</Text>
+        <Text style={[styles.headerCol1Text, { color: colors.inkSecondary }]}>
+          {isPureHinglish ? 'HISAAB' : 'ENTRIES'}
+        </Text>
       </View>
       <View style={styles.headerCol2}>
-        <Text style={styles.headerCol2Text}>YOU GAVE</Text>
-        <Text style={[styles.headerSubtext, { color: colors.liabilityPrimary }]}>Aapne Diye</Text>
+        <Text style={styles.headerCol2Text}>{isPureHinglish ? 'AAPNE DIYE' : 'YOU GAVE'}</Text>
+        {language === 'en_hinglish' ? (
+          <Text style={[styles.headerSubtext, { color: colors.liabilityPrimary }]}>Aapne Diye</Text>
+        ) : null}
       </View>
       <View style={styles.headerCol3}>
-        <Text style={styles.headerCol3Text}>YOU GOT</Text>
-        <Text style={[styles.headerSubtext, { color: colors.assetPrimary }]}>Aapko Mile</Text>
+        <Text style={styles.headerCol3Text}>{isPureHinglish ? 'AAPKO MILE' : 'YOU GOT'}</Text>
+        {language === 'en_hinglish' ? (
+          <Text style={[styles.headerSubtext, { color: colors.assetPrimary }]}>Aapko Mile</Text>
+        ) : null}
       </View>
     </View>
   );
@@ -971,7 +979,13 @@ export const CustomerDetailScreen: React.FC = () => {
           >
             <BankCapitalAnimation size={128} style={styles.emptyAnimation} />
             <Text style={[styles.emptyTitle, { color: colors.inkPrimary }]}>
-              {filterState.mode !== 'all' ? 'No Matching Entries Found' : 'No Entries Recorded Yet'}
+              {filterState.mode !== 'all'
+                ? isPureHinglish
+                  ? 'Koi Matching Entry Nahi Mili'
+                  : 'No Matching Entries Found'
+                : isPureHinglish
+                ? 'Abhi Koi Entry Nahi Hai'
+                : 'No Entries Recorded Yet'}
             </Text>
             <Text style={[styles.emptySubtitle, { color: colors.inkSecondary }]}>
               {filterState.mode !== 'all' ? (
@@ -980,11 +994,11 @@ export const CustomerDetailScreen: React.FC = () => {
                 <>
                   Tap{' '}
                   <Text style={{ color: colors.liabilityPrimary, fontWeight: '700' }}>
-                    "AAPNE DIYE ₹"
+                    {isHinglish ? `"AAPNE DIYE ${currency.symbol.trim()}"` : `"YOU GAVE ${currency.symbol.trim()}"`}
                   </Text>{' '}
                   or{' '}
                   <Text style={{ color: colors.assetPrimary, fontWeight: '700' }}>
-                    "AAPKO MILE ₹"
+                    {isHinglish ? `"AAPKO MILE ${currency.symbol.trim()}"` : `"YOU GOT ${currency.symbol.trim()}"`}
                   </Text>{' '}
                   below to record the first transaction.
                 </>
@@ -1409,11 +1423,13 @@ export const CustomerDetailScreen: React.FC = () => {
             />
             <View style={styles.btnTextCol}>
               <Text style={[styles.btnGaveText, themeMode === 'dim' && { color: colors.inkPrimary }]}>
-                YOU GAVE ₹
+                {isPureHinglish ? `AAPNE DIYE ${currency.symbol.trim()}` : `YOU GAVE ${currency.symbol.trim()}`}
               </Text>
-              <Text style={[styles.btnSubTextGave, themeMode === 'dim' && { color: colors.inkPrimary, opacity: 0.85 }]}>
-                Aapne Diye
-              </Text>
+              {language === 'en_hinglish' ? (
+                <Text style={[styles.btnSubTextGave, themeMode === 'dim' && { color: colors.inkPrimary, opacity: 0.85 }]}>
+                  Aapne Diye
+                </Text>
+              ) : null}
             </View>
           </TouchableOpacity>
 
@@ -1439,11 +1455,13 @@ export const CustomerDetailScreen: React.FC = () => {
             />
             <View style={styles.btnTextCol}>
               <Text style={[styles.btnReceivedText, themeMode === 'dim' && { color: colors.inkPrimary }]}>
-                YOU GOT ₹
+                {isPureHinglish ? `AAPKO MILE ${currency.symbol.trim()}` : `YOU GOT ${currency.symbol.trim()}`}
               </Text>
-              <Text style={[styles.btnSubTextReceived, themeMode === 'dim' && { color: colors.inkPrimary, opacity: 0.85 }]}>
-                Aapko Mile
-              </Text>
+              {language === 'en_hinglish' ? (
+                <Text style={[styles.btnSubTextReceived, themeMode === 'dim' && { color: colors.inkPrimary, opacity: 0.85 }]}>
+                  Aapko Mile
+                </Text>
+              ) : null}
             </View>
           </TouchableOpacity>
         </View>

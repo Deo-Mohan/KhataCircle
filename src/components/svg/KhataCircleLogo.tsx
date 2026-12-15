@@ -9,6 +9,7 @@
 
 import React, { useId } from 'react';
 import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { getCurrencySymbol } from '../../utils/money';
 import Svg, {
   Path,
   Circle,
@@ -44,7 +45,7 @@ export interface KhataCircleLogoProps {
  */
 export const KhataCircleEmblem: React.FC<KhataCircleEmblemProps> = ({
   size = 40,
-  currencySymbol = '₹',
+  currencySymbol,
   style,
 }) => {
   const uniqueId = useId().replace(/:/g, '_');
@@ -54,7 +55,7 @@ export const KhataCircleEmblem: React.FC<KhataCircleEmblemProps> = ({
   const goldFaceGradId = `goldFaceGrad_${uniqueId}`;
   const sheenGradId = `sheenGrad_${uniqueId}`;
 
-  const resolvedSymbol = (currencySymbol || '₹').trim();
+  const resolvedSymbol = (currencySymbol || getCurrencySymbol() || '₹').trim();
   const isRupee = resolvedSymbol === '₹' || resolvedSymbol === 'INR';
   const isMultiChar = resolvedSymbol.length > 2;
   const fontSize = resolvedSymbol.length === 1 ? 22 : resolvedSymbol.length === 2 ? 16 : 12;

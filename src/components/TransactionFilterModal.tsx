@@ -18,6 +18,7 @@ import {
   Platform,
 } from 'react-native';
 import { CalendarPicker } from './CalendarPicker';
+import { getCurrencySymbol } from '../utils/money';
 import { PersonalTransaction } from '../types/index';
 import { useApp } from '../context/AppContext';
 import { BlurredModalBackdrop } from './BlurredModalBackdrop';
@@ -367,8 +368,8 @@ export const TransactionFilterModal: React.FC<TransactionFilterModalProps> = ({
                 {([
                   { key: 'newest', label: '🕒 Newest First' },
                   { key: 'oldest', label: '📅 Oldest First' },
-                  { key: 'highest', label: '📈 Highest ₹' },
-                  { key: 'lowest', label: '📉 Lowest ₹' },
+                  { key: 'highest', label: `📈 Highest ${getCurrencySymbol()}` },
+                  { key: 'lowest', label: `📉 Lowest ${getCurrencySymbol()}` },
                 ] as Array<{ key: TransactionSortBy; label: string }>).map((opt) => {
                   const active = selectedSort === opt.key;
                   return (

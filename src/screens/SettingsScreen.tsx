@@ -28,16 +28,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { SplitType, SettlementEngineMode } from '../types/index';
+import { DefaultSplitPreference, SettlementEngineMode } from '../types/index';
 import { useApp } from '../context/AppContext';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { QrCodeIcon, ResetArrowIcon, CameraIcon } from '../components/svg/LedgerIcons';
 import { UpiQrModal } from '../components/UpiQrModal';
 import { validateUpiId, sanitizeUpiId } from '../utils/upi';
+import { SUPPORTED_CURRENCIES } from '../utils/money';
 import { dataEventHub } from '../core/DataEventHub';
 import { KhataCircleLogo, KhataCircleEmblem } from '../components/svg/KhataCircleLogo';
-import { AccordionItem } from '../components/AccordionItem';
 import { theme, ThemeMode } from '../utils/theme';
 import {
   LANGUAGE_OPTIONS,
@@ -109,12 +109,15 @@ export const SettingsScreen: React.FC = () => {
     isOnline,
     isDarkMode,
     themeMode,
+    currencyCode,
+    currency,
     language,
     downloadedLanguages,
     colors,
     privacyMode,
     hapticsEnabled,
     setThemeMode,
+    setCurrencyCode,
     setLanguage,
     downloadLanguagePack,
     removeLanguagePack,
@@ -128,6 +131,7 @@ export const SettingsScreen: React.FC = () => {
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 14 : 10);
 
   const [isAppLockEnabled, setIsAppLockEnabled] = useState(false);
+  const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editName, setEditName] = useState(profile?.displayName || '');
   const [editUpi, setEditUpi] = useState(profile?.upiId || '');
@@ -242,7 +246,7 @@ export const SettingsScreen: React.FC = () => {
     );
   };
 
-  const handleSelectDefaultSplit = async (splitMethod: SplitType) => {
+  const handleSelectDefaultSplit = async (splitMethod: DefaultSplitPreference) => {
     if (!app || !profile) return;
     try {
       await app.profileRepo.updateProfile({
@@ -747,7 +751,7 @@ export const SettingsScreen: React.FC = () => {
                 <View style={styles.upiTextCol}>
                   <Text style={[styles.upiLabel, { color: colors.inkTertiary }]}>UPI ID:</Text>
                   <Text style={[styles.upiValue, { color: colors.inkPrimary }]} numberOfLines={1}>
-                    {profile?.upiId ? profile.upiId : 'Not configured (Tap Edit to add)'}
+                    {profile?.upiId ? profile.upiId : 'Not configured'}
                   </Text>
                 </View>
 
@@ -766,6 +770,10 @@ export const SettingsScreen: React.FC = () => {
           </View>
         </View>
 
+        <Text style={[styles.groupLabel, { color: colors.inkTertiary }]}>
+          {language === 'hinglish' ? 'PASAND (PREFERENCES)' : 'PREFERENCES'}
+        </Text>
+
         {/* 2. Security & Privacy */}
         <View style={[styles.sectionCard, cardSurfaceStyle]}>
           <TouchableOpacity
@@ -773,6 +781,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('security')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(99, 102, 241, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>🛡️</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
                 {t('settings.security')}
@@ -803,9 +814,9 @@ export const SettingsScreen: React.FC = () => {
 
           <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 12 }]}>
             <View style={styles.rowTextCol}>
-              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>{t('settings.privacyMode')}</Text>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>👁️ {t('settings.privacyMode')}</Text>
               <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
-                Mask ₹ amounts as ₹•••• • Hold any amount 1s to peek
+                Mask {currency.symbol.trim()} amounts as {currency.symbol.trim()}•••• • Hold 1s to peek
               </Text>
             </View>
             <Switch
@@ -818,7 +829,7 @@ export const SettingsScreen: React.FC = () => {
 
           <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 12, opacity: isAppLockEnabled ? 1 : 0.5 }]}>
             <View style={styles.rowTextCol}>
-              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Biometric Unlock</Text>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>👆 Biometric Unlock</Text>
               <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
                 {isAppLockEnabled
                   ? 'Allow Fingerprint / Face ID with PIN Lock'
@@ -926,6 +937,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('language')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(14, 165, 233, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>🌐</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text
                 style={[
@@ -1106,6 +1120,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('appearance')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(168, 85, 247, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>🎨</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text
                 style={[
@@ -1179,7 +1196,9 @@ export const SettingsScreen: React.FC = () => {
 
           <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10 }]}>
             <View style={styles.rowTextCol}>
-              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>Monthly Cashflow Summary</Text>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>
+                📊 {language === 'hinglish' ? 'Mahine Ka Cashflow Card' : 'Monthly Cashflow Summary'}
+              </Text>
               <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
                 Show "This Month" Gave / Got / Net card on Personal Khata
               </Text>
@@ -1197,7 +1216,7 @@ export const SettingsScreen: React.FC = () => {
 
           <View style={[styles.settingRow, { borderBottomColor: colors.borderSubtle, paddingTop: 10, borderBottomWidth: 0 }]}>
             <View style={styles.rowTextCol}>
-              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>{t('settings.haptics')}</Text>
+              <Text style={[styles.rowLabel, { color: colors.inkPrimary }]}>📳 {t('settings.haptics')}</Text>
               <Text style={[styles.rowSub, { color: colors.inkSecondary }]}>
                 Tactile vibration on numpad & ZERO actions
               </Text>
@@ -1213,6 +1232,10 @@ export const SettingsScreen: React.FC = () => {
           )}
         </View>
 
+        <Text style={[styles.groupLabel, { color: colors.inkTertiary }]}>
+          {language === 'hinglish' ? 'HISAAB AUR CLOUD' : 'LEDGER & CLOUD'}
+        </Text>
+
         {/* 5. Ledger & Group Rules */}
         <View style={[styles.sectionCard, cardSurfaceStyle]}>
           <TouchableOpacity
@@ -1220,6 +1243,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('ledger_rules')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(245, 158, 11, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>⚖️</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text
                 style={[
@@ -1227,12 +1253,11 @@ export const SettingsScreen: React.FC = () => {
                   { color: colors.inkPrimary, fontFamily: theme.typography.fonts.headingBold, marginBottom: 2 },
                 ]}
               >
-                Ledger &amp; Group Rules
+                {language === 'hinglish' ? 'Hisaab & Group Rules' : 'Ledger & Group Rules'}
               </Text>
               <Text style={[styles.accordionSub, { color: colors.inkSecondary }]} numberOfLines={1}>
-                {(profile?.settlementEngine || 'classic').toUpperCase()} •{' '}
-                {(profile?.defaultSplitMethod || 'equal').toUpperCase()} •{' '}
-                {reminderTone.toUpperCase()} Reminder
+                {currency.symbol.trim()} {currencyCode} • {(profile?.settlementEngine || 'classic').toUpperCase()} •{' '}
+                {(profile?.defaultSplitMethod || 'equal').toUpperCase()} • {reminderTone.toUpperCase()}
               </Text>
             </View>
             <Text style={[styles.accordionChevron, { color: colors.inkTertiary }]}>
@@ -1242,58 +1267,63 @@ export const SettingsScreen: React.FC = () => {
           {expandedSection === 'ledger_rules' && (
           <View style={{ marginTop: 12 }}>
 
-          {/* Group Settlement Engine Selector */}
-          <View style={{ marginBottom: 14 }}>
-            <Text style={[styles.engineSectionHeader, isDarkMode && styles.textPrimaryDark]}>Group Settlement Engine (Hisaab Method)</Text>
-            <Text style={[styles.engineSectionSub, isDarkMode && styles.textSecondaryDark]}>
-              Choose how KhataCircle calculates balances and who owes whom in groups.
+          {/* Group Settlement Engine Selector — Clean Radio Card List */}
+          <View style={{ marginBottom: 12 }}>
+            <Text style={[styles.infoKey, { color: colors.inkSecondary, marginBottom: 8 }]}>
+              Settlement Engine
             </Text>
-
-            <View style={{ gap: 10, marginTop: 8 }}>
+            <View style={{ gap: 8 }}>
               {SETTLEMENT_ENGINE_OPTIONS.map((opt) => {
                 const isActive = (profile?.settlementEngine || 'classic') === opt.mode;
+                const meta =
+                  opt.mode === 'classic'
+                    ? { icon: '⚡', hint: 'Direct pairwise A ↔ B netting' }
+                    : opt.mode === 'advance'
+                    ? { icon: '🧠', hint: 'Fewest possible group transfers' }
+                    : opt.mode === 'pool'
+                    ? { icon: '🏦', hint: 'Settle via one Group Treasurer' }
+                    : opt.mode === 'exact'
+                    ? { icon: '🎯', hint: 'Matches exact 0-sum subgroups first' }
+                    : { icon: '🧾', hint: 'Strict bill-by-bill reimbursement' };
                 return (
-                  <AccordionItem
+                  <TouchableOpacity
                     key={opt.mode}
-                    title={opt.title}
-                    isActiveCard={isActive}
-                    isDarkMode={isDarkMode}
-                    headerRight={
-                      <TouchableOpacity
-                        style={isActive ? styles.activeEngineBadge : styles.inactiveEngineBadge}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          void handleSelectSettlementEngine(opt.mode);
-                        }}
-                        activeOpacity={0.75}
-                      >
-                        <Text
-                          style={
-                            isActive
-                              ? styles.activeEngineBadgeText
-                              : styles.inactiveEngineBadgeText
-                          }
-                        >
-                          {isActive ? 'ACTIVE' : 'SELECT'}
-                        </Text>
-                      </TouchableOpacity>
-                    }
+                    style={[
+                      styles.engineRadioCard,
+                      {
+                        backgroundColor: isActive ? colors.brandTint : colors.surface2,
+                        borderColor: isActive ? colors.brandPrimary : colors.borderSubtle,
+                      },
+                    ]}
+                    onPress={() => void handleSelectSettlementEngine(opt.mode)}
+                    activeOpacity={0.75}
                   >
-                    <Text style={[styles.engineDesc, isDarkMode && styles.textSecondaryDark]}>
-                      {opt.description}
-                    </Text>
-                    {!isActive && (
-                      <TouchableOpacity
-                        style={styles.accordionSelectBtn}
-                        onPress={() => void handleSelectSettlementEngine(opt.mode)}
-                        activeOpacity={0.8}
+                    <View style={[styles.engineRadioIconBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+                      <Text style={{ fontSize: 16 }}>{meta.icon}</Text>
+                    </View>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: '700',
+                          color: isActive ? colors.brandPrimary : colors.inkPrimary,
+                        }}
                       >
-                        <Text style={styles.accordionSelectBtnText}>
-                          Use {opt.shortName} Engine
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </AccordionItem>
+                        {opt.shortName}
+                      </Text>
+                      <Text style={{ fontSize: 11.5, color: colors.inkSecondary, marginTop: 1 }} numberOfLines={1}>
+                        {meta.hint}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.radioOuter,
+                        { borderColor: isActive ? colors.brandPrimary : colors.inkTertiary },
+                      ]}
+                    >
+                      {isActive ? <View style={[styles.radioInner, { backgroundColor: colors.brandPrimary }]} /> : null}
+                    </View>
+                  </TouchableOpacity>
                 );
               })}
             </View>
@@ -1301,36 +1331,82 @@ export const SettingsScreen: React.FC = () => {
 
           <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
 
-          {/* Currency row: strictly Indian Rupee */}
-          <View style={styles.infoRow}>
+          {/* Currency row: tap to switch display currency */}
+          <TouchableOpacity
+            style={styles.infoRow}
+            onPress={() => setShowCurrencyPicker((prev) => !prev)}
+            activeOpacity={0.7}
+          >
             <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark]}>Currency</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <KhataCircleEmblem size={22} />
               <Text style={[styles.infoVal, isDarkMode && styles.textPrimaryDark]}>
-                ₹ INR (Indian Rupee)
+                {currency.symbol.trim()} {currency.code} ({currency.name}) {showCurrencyPicker ? '▴' : '▾'}
               </Text>
             </View>
-          </View>
+          </TouchableOpacity>
+
+          {showCurrencyPicker && (
+            <View style={[styles.themeGrid, { marginTop: 8, marginBottom: 8 }]}>
+              {SUPPORTED_CURRENCIES.map((opt) => {
+                const isSelected = currencyCode === opt.code;
+                return (
+                  <TouchableOpacity
+                    key={opt.code}
+                    onPress={() => {
+                      setCurrencyCode(opt.code);
+                      setShowCurrencyPicker(false);
+                    }}
+                    style={[
+                      styles.themeOptionCard,
+                      {
+                        backgroundColor: isSelected ? colors.brandTint : colors.surface2,
+                        borderColor: isSelected ? colors.brandPrimary : colors.borderSubtle,
+                      },
+                    ]}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: '700',
+                        color: isSelected ? colors.brandPrimary : colors.inkPrimary,
+                      }}
+                    >
+                      {opt.symbol.trim()} {opt.code}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.inkSecondary, marginTop: 2 }}>
+                      {opt.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
 
           <View style={[styles.divider, isDarkMode && styles.dividerDark]} />
 
           <View style={{ paddingVertical: 6 }}>
             <Text style={[styles.infoKey, isDarkMode && styles.textSecondaryDark, { marginBottom: 8 }]}>
-              Default Split Method (Groups)
+              Default Split Method (6 Modes)
             </Text>
-            <View style={styles.splitPillsRow}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {([
-                { key: 'equal', label: 'Equal (=)' },
-                { key: 'percentage', label: 'Percent (%)' },
-                { key: 'custom', label: 'Custom (₹)' },
-              ] as Array<{ key: SplitType; label: string }>).map((opt) => {
+                { key: 'equal', label: '⚖️ Equal (=)' },
+                { key: 'percentage', label: '📊 Percent (%)' },
+                { key: 'custom', label: `💵 Custom (${currency.symbol.trim()})` },
+                { key: 'itemized', label: '🧾 Itemized' },
+                { key: 'shares', label: '✖️ Shares (1x)' },
+                { key: 'adjustment', label: `± Equal ±${currency.symbol.trim()}` },
+              ] as Array<{ key: DefaultSplitPreference; label: string }>).map((opt) => {
                 const active = (profile?.defaultSplitMethod || 'equal') === opt.key;
                 return (
                   <TouchableOpacity
                     key={opt.key}
                     style={[
-                      styles.splitPrefPill,
+                      styles.themeOptionCard,
                       {
+                        minWidth: '30%',
                         backgroundColor: active ? colors.brandTint : colors.surface2,
                         borderColor: active ? colors.brandPrimary : colors.borderSubtle,
                       },
@@ -1341,10 +1417,11 @@ export const SettingsScreen: React.FC = () => {
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={[
-                        styles.splitPrefPillText,
-                        { color: active ? colors.brandPrimary : colors.inkSecondary },
-                      ]}
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: '700',
+                        color: active ? colors.brandPrimary : colors.inkSecondary,
+                      }}
                     >
                       {opt.label}
                     </Text>
@@ -1362,9 +1439,9 @@ export const SettingsScreen: React.FC = () => {
             </Text>
             <View style={styles.splitPillsRow}>
               {([
-                { key: 'polite', label: 'Polite' },
-                { key: 'short', label: 'Short' },
-                { key: 'formal', label: 'Formal' },
+                { key: 'polite', label: '🙏 Polite' },
+                { key: 'short', label: '⚡ Short' },
+                { key: 'formal', label: '💼 Formal' },
               ] as Array<{ key: 'polite' | 'short' | 'formal'; label: string }>).map((opt) => {
                 const active = reminderTone === opt.key;
                 return (
@@ -1424,6 +1501,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('cloud')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(20, 184, 166, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>☁️</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
                 {t('settings.cloudSync')}
@@ -1516,6 +1596,10 @@ export const SettingsScreen: React.FC = () => {
           )}
         </View>
 
+        <Text style={[styles.groupLabel, { color: colors.inkTertiary }]}>
+          {language === 'hinglish' ? 'DATA AUR APP' : 'DATA & APP'}
+        </Text>
+
         {/* 5. Backup & Recovery */}
         <View style={[styles.sectionCard, cardSurfaceStyle]}>
           <TouchableOpacity
@@ -1523,6 +1607,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('backup')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(16, 185, 129, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>💾</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <View style={styles.backupHeaderRow}>
                 <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 0 }]}>
@@ -1622,6 +1709,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('data')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(239, 68, 68, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>⚠️</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
                 {t('settings.dataZone')}
@@ -1678,6 +1768,9 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => toggleSection('about')}
             activeOpacity={0.7}
           >
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(100, 116, 139, 0.18)' }]}>
+              <Text style={styles.sectionIconEmoji}>ℹ️</Text>
+            </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
                 {t('settings.about')}
@@ -1711,8 +1804,8 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => navigation.navigate('FeaturesGuide')}
             activeOpacity={0.8}
           >
-            <View style={[styles.backupActionIconBox, { backgroundColor: colors.surface1, borderColor: colors.brandPrimary }]}>
-              <Text style={styles.backupActionEmoji}>✨</Text>
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(99, 102, 241, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>✨</Text>
             </View>
             <View style={styles.backupActionTextCol}>
               <Text style={[styles.backupActionTitle, { color: colors.brandPrimary }]} numberOfLines={1}>
@@ -1734,8 +1827,8 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => navigation.navigate('PrivacyPolicy')}
             activeOpacity={0.8}
           >
-            <View style={[styles.backupActionIconBox, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
-              <Text style={styles.backupActionEmoji}>🛡️</Text>
+            <View style={[styles.sectionIconBadge, { backgroundColor: 'rgba(16, 185, 129, 0.16)' }]}>
+              <Text style={styles.sectionIconEmoji}>🛡️</Text>
             </View>
             <View style={styles.backupActionTextCol}>
               <Text style={[styles.backupActionTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
@@ -2058,13 +2151,61 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 1.5,
   },
-  sectionTitle: {
-    fontSize: 12,
+  groupLabel: {
+    fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.8,
-    color: '#64748B',
+    letterSpacing: 1.0,
+    marginTop: 4,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  sectionIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  sectionIconEmoji: {
+    fontSize: 18,
+  },
+  engineRadioCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  engineRadioIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  radioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.1,
+    color: '#0F172A',
     marginBottom: 12,
-    textTransform: 'uppercase',
   },
   accordionHeader: {
     flexDirection: 'row',

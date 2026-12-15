@@ -27,6 +27,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { PastelBackdrop } from '../components/PastelBackdrop';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { Group, GroupExpense, GroupMember, ExpenseCycle, ExpenseParticipant } from '../types/index';
 import { CircleAnalyticsSummary, CircleAnalyticsPeriod } from '../services/CircleAnalyticsEngine';
 import { ReportService } from '../services/ReportService';
@@ -73,7 +74,7 @@ export const CircleAnalyticsScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { groupId } = route.params;
-  const { app, profile, colors, isDarkMode } = useApp();
+  const { app, profile, colors, isDarkMode, themeMode, language } = useApp();
 
   const [group, setGroup] = useState<Group | null>(null);
   const [cycle, setCycle] = useState<ExpenseCycle | null>(null);
@@ -228,8 +229,8 @@ export const CircleAnalyticsScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.canvas }]}>
-        <ActivityIndicator size="large" color={colors.brandPrimary} />
+      <View style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: 16 }}>
+        <LoadingSkeleton count={5} themeMode={themeMode} />
       </View>
     );
   }
@@ -546,7 +547,9 @@ export const CircleAnalyticsScreen: React.FC = () => {
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Net Standing (Paid vs Fair Share)</Text>
           <View style={[styles.chartTag, { backgroundColor: colors.brandTint }]}>
-            <Text style={[styles.chartTagText, { color: colors.brandPrimary }]}>Hisaab Barabar</Text>
+            <Text style={[styles.chartTagText, { color: colors.brandPrimary }]}>
+              {language === 'hinglish' || language === 'en_hinglish' ? 'Hisaab Barabar' : 'Balanced'}
+            </Text>
           </View>
         </View>
 

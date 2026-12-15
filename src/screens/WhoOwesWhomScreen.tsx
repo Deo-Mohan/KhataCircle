@@ -38,7 +38,8 @@ export const WhoOwesWhomScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { groupId, cycleId } = route.params;
-  const { app, profile, colors, isDarkMode, themeMode } = useApp();
+  const { app, profile, colors, isDarkMode, themeMode, language } = useApp();
+  const isHinglish = language === 'hinglish' || language === 'en_hinglish';
 
   const [instructions, setInstructions] = useState<SettlementInstruction[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
@@ -246,7 +247,11 @@ export const WhoOwesWhomScreen: React.FC = () => {
             <EmptyStateView
               icon="⚖️"
               title="All Debts Settled!"
-              description="Everyone in this Circle is all squared up. Sabhi hisaab barabar hai!"
+              description={
+                isHinglish
+                  ? 'Everyone in this Circle is all squared up. Sabhi hisaab barabar hai!'
+                  : 'Everyone in this Circle is all squared up.'
+              }
             />
           </View>
         }
@@ -256,10 +261,16 @@ export const WhoOwesWhomScreen: React.FC = () => {
           const isUserDebtor = debtorName === 'You';
           const isUserCreditor = creditorName === 'You';
 
-          const hinglishStatement = isUserDebtor
-            ? `Aapne ${creditorName} ko dene hain`
+          const hinglishStatement = isHinglish
+            ? isUserDebtor
+              ? `Aapne ${creditorName} ko dene hain`
+              : isUserCreditor
+              ? `${debtorName} aapko dega`
+              : `${debtorName} → ${creditorName}`
+            : isUserDebtor
+            ? `You owe ${creditorName}`
             : isUserCreditor
-            ? `${debtorName} aapko dega`
+            ? `${debtorName} owes you`
             : `${debtorName} → ${creditorName}`;
 
           return (

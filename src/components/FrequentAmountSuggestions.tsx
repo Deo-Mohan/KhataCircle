@@ -7,6 +7,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { FrequentAmountSuggestion } from '../services/NoteSuggestionService';
 import { useApp } from '../context/AppContext';
+import { getCurrencySymbol } from '../utils/money';
 
 interface FrequentAmountSuggestionsProps {
   suggestions: FrequentAmountSuggestion[];
@@ -16,10 +17,11 @@ interface FrequentAmountSuggestionsProps {
 }
 
 function formatCompactChipAmount(amount: number): string {
+  const sym = getCurrencySymbol();
   const isWhole = Math.abs(amount - Math.round(amount)) < 0.001;
   return isWhole
-    ? `₹${Math.round(amount).toLocaleString('en-IN')}`
-    : `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    ? `${sym}${Math.round(amount).toLocaleString()}`
+    : `${sym}${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export const FrequentAmountSuggestions: React.FC<FrequentAmountSuggestionsProps> = ({

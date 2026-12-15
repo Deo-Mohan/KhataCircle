@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, LayoutChangeEvent, Platform } from 'react-native';
 import Svg, { Rect, Line, Text as SvgText, G } from 'react-native-svg';
-import { formatCurrency } from '../utils/money';
+import { formatCurrency, getCurrencySymbol, getActiveCurrency } from '../utils/money';
 import { useApp } from '../context/AppContext';
 import { EmptyGraphIllustration } from './EmptyGraphIllustration';
 
@@ -37,10 +37,11 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
   series,
   mode = 'grouped',
   height = 240,
-  yAxisLabel = 'Amount (₹)',
+  yAxisLabel = 'Amount',
   xAxisLabel = 'Month',
 }) => {
   const { colors } = useApp();
+  const sym = getCurrencySymbol();
   const [containerWidth, setContainerWidth] = useState<number>(340);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
@@ -92,10 +93,15 @@ export const AnalyticsBarChart: React.FC<AnalyticsBarChartProps> = ({
   const yTicks = [0, maxVal * 0.33, maxVal * 0.66, maxVal];
 
   const formatShortAmount = (val: number): string => {
-    if (val >= 10000000) return `₹${(val / 10000000).toFixed(1)}Cr`;
-    if (val >= 100000) return `₹${(val / 100000).toFixed(1)}L`;
-    if (val >= 1000) return `₹${Math.round(val / 1000)}k`;
-    return `₹${Math.round(val)}`;
+    const isInr = getActiveCurrency().grouping === 'indian';
+    if (isInr) {
+      if (val >= 10000000) return `${sym}${(val / 10000000).toFixed(1)}Cr`;
+      if (val >= 100000) return `${sym}${(val / 100000).toFixed(1)}L`;
+    } else if (val >= 1000000) {
+      return `${sym}${(val / 1000000).toFixed(1)}M`;
+    }
+    if (val >= 1000) return `${sym}${Math.round(val / 1000)}k`;
+    return `${sym}${Math.round(val)}`;
   };
 
   const count = data.length;

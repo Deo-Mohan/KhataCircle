@@ -220,7 +220,24 @@ export const GroupExpenseScreen: React.FC = () => {
         } else {
           // Default split method from user profile preference
           if (profile?.defaultSplitMethod) {
-            setSplitType(profile.defaultSplitMethod);
+            const pref = profile.defaultSplitMethod;
+            if (pref === 'itemized') {
+              setSplitType('custom');
+              setIsItemizedMode(true);
+              setExtraSplitMode('none');
+            } else if (pref === 'shares') {
+              setSplitType('custom');
+              setExtraSplitMode('shares');
+              setIsItemizedMode(false);
+            } else if (pref === 'adjustment') {
+              setSplitType('custom');
+              setExtraSplitMode('adjustment');
+              setIsItemizedMode(false);
+            } else {
+              setSplitType(pref);
+              setIsItemizedMode(false);
+              setExtraSplitMode('none');
+            }
           }
 
           // Default selection for new expense: Select all members

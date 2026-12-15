@@ -13,6 +13,7 @@ export type InvitationStatus = 'pending' | 'accepted' | 'declined';
 export type ConnectionStatus = 'pending' | 'accepted' | 'rejected' | 'blocked' | 'cancelled';
 export type CycleStatus = 'active' | 'archived';
 export type SplitType = 'equal' | 'custom' | 'percentage';
+export type DefaultSplitPreference = SplitType | 'itemized' | 'shares' | 'adjustment';
 export type SettlementStatus = 'pending' | 'settled';
 export type AuthMode = 'offline' | 'google';
 export type ProfileType = 'PERSONAL' | 'BUSINESS';
@@ -64,7 +65,7 @@ export interface LocalProfile {
   currency?: string; // e.g. 'INR', 'USD', 'EUR', 'GBP', 'AED'
   currencySymbol?: string; // e.g. '₹', '$', '€', '£', 'AED'
   settlementEngine?: SettlementEngineMode;
-  defaultSplitMethod?: SplitType;
+  defaultSplitMethod?: DefaultSplitPreference;
   isCloudSynced: boolean;
   lastSyncedAt?: string;
   createdAt: string;

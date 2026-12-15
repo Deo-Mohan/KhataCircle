@@ -139,7 +139,7 @@ export const ZeroCycleModalScreen: React.FC = () => {
           Close & Zero This Cycle?
         </Text>
         <Text style={[styles.subtitle, { color: colors.inkSecondary }]}>
-          This will finalize {preview.currentCycle.cycleTitle} and initialize a fresh slate starting at ₹0.00.
+          This will finalize {preview.currentCycle.cycleTitle} and initialize a fresh slate starting at {formatCurrency(0)}.
         </Text>
 
         {/* Custom Cycle Name */}
@@ -217,7 +217,7 @@ export const ZeroCycleModalScreen: React.FC = () => {
           <View style={styles.commitmentRow}>
             <Text style={[styles.checkIcon, { color: colors.assetPrimary }]}>✓</Text>
             <Text style={[styles.commitmentText, { color: colors.inkSecondary }]}>
-              Cycle #{preview.currentCycle.cycleNumber + 1} starts fresh at ₹0.00
+              Cycle #{preview.currentCycle.cycleNumber + 1} starts fresh at {formatCurrency(0)}
             </Text>
           </View>
           <View style={styles.commitmentRow}>

@@ -21,6 +21,7 @@ import { PublicUserDiscoveryResult } from '../services/UserConnectionService';
 import { theme } from '../utils/theme';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { EmptyStateView } from '../components/EmptyStateView';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 
 export const ConnectionScreen: React.FC = () => {
   const { app, profile, isOnline } = useApp();
@@ -272,7 +273,9 @@ export const ConnectionScreen: React.FC = () => {
 
       {/* Connection List */}
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 32 }} size="large" color={theme.colors.light.brandPrimary} />
+        <View style={{ paddingTop: 12 }}>
+          <LoadingSkeleton count={4} />
+        </View>
       ) : filteredConnections.length === 0 ? (
         <EmptyStateView
           icon="👥"

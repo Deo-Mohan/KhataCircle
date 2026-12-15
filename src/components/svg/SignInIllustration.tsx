@@ -11,6 +11,7 @@ import Svg, {
   G,
   Text as SvgText,
 } from 'react-native-svg';
+import { getCurrencySymbol } from '../../utils/money';
 
 interface SignInIllustrationProps {
   width?: number;
@@ -236,7 +237,7 @@ export const SignInIllustration: React.FC<SignInIllustrationProps> = ({
           fillOpacity="0.95"
         />
 
-        {/* Indian Rupee Symbol inside Vault Shield */}
+        {/* Currency Symbol inside Vault Shield */}
         <SvgText
           x="166.5"
           y="106"
@@ -245,7 +246,7 @@ export const SignInIllustration: React.FC<SignInIllustrationProps> = ({
           fontWeight="bold"
           fontFamily="System"
         >
-          ₹
+          {getCurrencySymbol()}
         </SvgText>
 
         {/* Sparkle micro stars */}

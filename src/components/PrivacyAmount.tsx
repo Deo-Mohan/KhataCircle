@@ -31,7 +31,7 @@ export interface PrivacyAmountProps {
 export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
   privacyMode,
   children,
-  maskText = '₹••••',
+  maskText,
   style,
   holdDurationMs = 1000,
   peekDurationMs = 5000,
@@ -39,7 +39,8 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
   hintColor = '#64748B',
   numberOfLines,
 }) => {
-  const { hapticsEnabled } = useApp();
+  const { hapticsEnabled, currency } = useApp();
+  const resolvedMaskText = maskText ?? `${currency.symbol.trim()}••••`;
   const [isHolding, setIsHolding] = useState(false);
   const [isPeeking, setIsPeeking] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(Math.ceil(peekDurationMs / 1000));
@@ -137,7 +138,7 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
         children
       ) : (
         <Text style={[style, isHolding && { opacity: 0.5 }]} numberOfLines={numberOfLines}>
-          {maskText}
+          {resolvedMaskText}
         </Text>
       )}
       {showHint ? (

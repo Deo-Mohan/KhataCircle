@@ -3,9 +3,9 @@
  * Wires SafeAreaProvider, NavigationContainer, AppProvider DI Context, and RootNavigator.
  */
 
-import { useRef, type ComponentRef } from 'react';
+import { Component, useRef, type ComponentRef, type ErrorInfo, type ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { View } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
@@ -73,6 +73,60 @@ function ThemedNavigationApp() {
   );
 }
 
+class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; errorMessage: string }
+> {
+  override state = { hasError: false, errorMessage: '' };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, errorMessage: error?.message || 'Unexpected application error' };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('KhataCircle ErrorBoundary:', error, info.componentStack);
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <View style={errorStyles.container}>
+          <Text style={errorStyles.emoji}>⚠️</Text>
+          <Text style={errorStyles.title}>Something went wrong</Text>
+          <Text style={errorStyles.message}>{this.state.errorMessage}</Text>
+          <TouchableOpacity
+            style={errorStyles.button}
+            onPress={() => this.setState({ hasError: false, errorMessage: '' })}
+          >
+            <Text style={errorStyles.buttonText}>Reload App</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const errorStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: '#FAF7F2',
+  },
+  emoji: { fontSize: 40, marginBottom: 12 },
+  title: { fontSize: 20, fontWeight: '800', color: '#1E1B4B', marginBottom: 8 },
+  message: { fontSize: 14, color: '#475569', textAlign: 'center', marginBottom: 20 },
+  button: {
+    backgroundColor: '#4338CA',
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  buttonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+});
+
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     Fraunces_400Regular,
@@ -91,11 +145,13 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <AppProvider>
-        <ThemedNavigationApp />
-      </AppProvider>
-    </SafeAreaProvider>
+    <AppErrorBoundary>
+      <SafeAreaProvider>
+        <AppProvider>
+          <ThemedNavigationApp />
+        </AppProvider>
+      </SafeAreaProvider>
+    </AppErrorBoundary>
   );
 }
 

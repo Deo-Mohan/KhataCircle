@@ -65,7 +65,8 @@ A plain-language guide to every feature in **KhataCircle** across Personal Khata
 - **App PIN Lock & Biometrics:** Protect your ledger with a 4-digit PIN and **Fingerprint / Face ID** unlock (`expo-local-authentication`).
 - **Auto-Lock Timeout:** Automatically re-locks the app when returning from the background after `Immediate`, `After 1 min`, or `After 5 min`.
 - **5 App Themes:** Switch seamlessly between **Light**, **Walnut & Linen**, **Dark**, **Night Dim** (low-glare muted palette), and **Pastel Pop** (5-color vibrant palette with ambient corner washes).
-- **On-Demand Language Packs:** Built-in **Hinglish** & **English**, plus lightweight (~6 KB) downloadable offline packs for **Hindi**, **Marathi**, **Gujarati**, **Tamil**, and **Bengali**.
+- **3 Built-In Language Modes & Downloadable Packs:** Choose between **English**, **En + Hinglish**, or **Hinglish (Full)** built in, plus lightweight (~6 KB) downloadable offline packs for **Hindi**, **Marathi**, **Gujarati**, **Tamil**, and **Bengali** (also applied to WhatsApp summaries & payment reminders).
+- **Multi-Currency Display (8 Currencies):** Switch between **INR (`₹`)**, **USD (`$`)**, **EUR (`€`)**, **GBP (`£`)**, **AED**, **SAR**, **SGD (`S$`)**, and **JPY (`¥`)** in **Settings → Ledger & Group Rules** with automatic Indian or international number grouping.
 - **Built-in Privacy Policy:** Plain-language local storage, Circle sync, camera, and data control policy accessible from **Settings → About KhataCircle**.
 - **Haptic Feedback:** Tactile feedback on PIN entry, swipe gestures, and 2-second privacy peek (toggleable in Settings).
 
@@ -76,7 +77,8 @@ A plain-language guide to every feature in **KhataCircle** across Personal Khata
 - **100% Offline-First SQLite:** All ledgers, splits, and attachments are stored locally on-device first so everything works without internet. Pending changes queue and sync automatically when back online.
 - **Google Account & Email Login:** Sign in with Google or Email & Password (with Forgot / Reset Password support) for optional multi-device encrypted cloud sync.
 - **WhatsApp & Telegram Reminders:** Send 1-tap payment nudges in **Polite**, **Short**, or **Formal** tone, with an option to automatically include your UPI ID & payment link.
-- **UPI QR & Payment Links:** Show your personal Receive QR code and generate ready-to-pay UPI deep links in **Who Owes Whom**.
+- **Compressed Google Drive Backup (`appDataFolder`):** Sign in with Google to create, restore, or delete a compressed backup inside your Google Drive's hidden App Data folder without accessing any other Drive files.
+- **UPI QR, Deep Links & Return Prompt:** Show your personal Receive QR code, launch any UPI app from **Who Owes Whom**, and confirm *"Did you pay?"* in 1 tap upon returning to KhataCircle.
 - **Offline Shopping List (`🛒`):** Add items with optional price & default quantity `1`, check off bought items (crossed out & faded), multi-select delete, and **Uncheck All**.
 - **Compressed & Zoomable Receipts:** On-device photo compression, `note + date` auto-naming, 2-finger pinch/double-tap zoom (`1x–4x`), Save, and Share.
 - **Multi-Format Exports:** Export statements as **PDF**, **CSV**, **Excel**, **JSON full backup**, or **Tally XML**.

@@ -100,7 +100,10 @@ flowchart LR
 - **Offline Shopping List (`🛒`):** Quick checklist with optional price & quantity (defaults to `1`), check-off strikethrough, long-press multi-select delete, and **Uncheck All** from the 3-dot menu.
 - **Instant Ledger Filters, Monthly Cashflow & Double-Entry Guard:** 1-tap `All`, `This Month`, `Cash`, `UPI / Online` filter chips, `THIS MONTH` Gave/Got/Net summary pill, 2-minute duplicate-entry confirmation guard, and a 30-day local backup nudge.
 - **5 Themes + Frosted Glass Blur:** Crisp **Light**, warm **Walnut & Linen**, **Dark**, low-glare **Night Dim**, and 5-color **Pastel Pop** (with ambient mesh backdrop) plus native frosted-glass modal blur.
-- **On-Demand Language Packs:** Built-in **Hinglish** & **English**, plus lightweight (~6 KB) downloadable offline packs for **हिन्दी (Hindi)**, **मराठी (Marathi)**, **ગુજરાતી (Gujarati)**, **தமிழ் (Tamil)**, and **বাংলা (Bengali)** in **Settings → Language**.
+- **3 Built-In Language Modes & Downloadable Packs:** Built-in **English**, **En + Hinglish**, and **Hinglish (Full)**, plus lightweight (~6 KB) downloadable offline packs for **हिन्दी (Hindi)**, **मराठी (Marathi)**, **ગુજરાતી (Gujarati)**, **தமிழ் (Tamil)**, and **বাংলা (Bengali)** in **Settings → Language** — including localized WhatsApp summaries & payment reminders.
+- **Multi-Currency Display (8 Currencies):** Switch between **INR (`₹`)**, **USD (`$`)**, **EUR (`€`)**, **GBP (`£`)**, **AED**, **SAR**, **SGD (`S$`)**, and **JPY (`¥`)** in **Settings → Ledger & Group Rules** with automatic Indian or international grouping across ledgers, numpad chips, charts, and the brand coin.
+- **Compressed Google Drive Backup (`appDataFolder`):** Sign in with Google to upload, restore, or delete a compressed backup inside your hidden Google Drive App Data folder — never touching any other Drive files.
+- **UPI App Pay & Auto-Return Settlement:** Launch any UPI app from Settlement View and get a 1-tap *"Did you pay?"* confirmation prompt on return.
 
 ### Privacy, Security & Exports
 | Feature | Details |

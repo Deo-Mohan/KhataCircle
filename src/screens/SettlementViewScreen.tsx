@@ -4,13 +4,15 @@
  * and manual "Mark Settled in Cash" reconciliation.
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
   Alert,
+  Linking,
+  AppState,
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/types';
@@ -29,10 +31,46 @@ type RouteProps = RouteProp<RootStackParamList, 'SettlementView'>;
 export const SettlementViewScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation();
-  const { app, colors } = useApp();
+  const { app, colors, currencyCode } = useApp();
+  const isInrCurrency = currencyCode === 'INR';
   const { amount, payeeName, payeeUpiId } = route.params;
   const [showQr, setShowQr] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const pendingUpiReturnRef = useRef(false);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && pendingUpiReturnRef.current) {
+        pendingUpiReturnRef.current = false;
+        Alert.alert(
+          'Complete UPI Settlement?',
+          `Did you complete the ${formatCurrency(amount)} UPI payment to ${payeeName}?`,
+          [
+            { text: 'Not Yet', style: 'cancel' },
+            {
+              text: 'Yes, Mark Settled',
+              onPress: () => {
+                Alert.alert('Settled', 'UPI settlement marked as completed.');
+                navigation.goBack();
+              },
+            },
+          ]
+        );
+      }
+    });
+    return () => sub.remove();
+  }, [amount, payeeName, navigation]);
+
+  const handlePayViaUpi = async () => {
+    if (!upiLink) return;
+    try {
+      pendingUpiReturnRef.current = true;
+      await Linking.openURL(upiLink);
+    } catch {
+      pendingUpiReturnRef.current = false;
+      Alert.alert('UPI App Unavailable', 'No UPI app found to handle this link. You can copy the UPI ID or scan the QR code instead.');
+    }
+  };
 
   const handleCopyUpi = () => {
     if (!cleanUpi) return;
@@ -83,7 +121,7 @@ export const SettlementViewScreen: React.FC = () => {
             {formatCurrency(amount)}
           </Text>
           <Text style={[styles.payeeLabel, { color: colors.inkSecondary }]}>Paying to: {payeeName}</Text>
-          {isUpiValid ? (
+          {isInrCurrency && isUpiValid ? (
             <View style={[styles.upiRow, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1 }]}>
               <TouchableOpacity
                 style={{ flex: 1, marginRight: 8 }}
@@ -125,9 +163,22 @@ export const SettlementViewScreen: React.FC = () => {
             </View>
           )}
 
+          {/* Primary Pay via UPI App CTA */}
+          {isInrCurrency && isUpiValid && upiLink ? (
+            <TouchableOpacity
+              style={[styles.cashBtn, { backgroundColor: colors.brandPrimary, marginTop: 14 }]}
+              onPress={handlePayViaUpi}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.cashBtnText, { color: '#FFFFFF' }]}>
+                ⚡ Pay {formatCurrency(amount)} via UPI App
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
           {/* Mark Settled in Cash */}
           <TouchableOpacity
-            style={[styles.cashBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1, marginTop: 20 }]}
+            style={[styles.cashBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle, borderWidth: 1, marginTop: isUpiValid ? 10 : 20 }]}
             onPress={handleMarkCashSettled}
             activeOpacity={0.8}
           >

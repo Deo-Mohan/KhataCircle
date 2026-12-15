@@ -9,6 +9,14 @@ import { KhataCircleApp, getKhataCircleApp } from '../core/KhataCircleApp';
 import { LocalProfile } from '../types/index';
 import { ThemeMode, ThemePalette, getThemePalette } from '../utils/theme';
 import {
+  CurrencyCode,
+  CurrencyConfig,
+  SUPPORTED_CURRENCIES,
+  isSupportedCurrency,
+  setActiveCurrencyCode,
+} from '../utils/money';
+import { setActiveSummaryLanguage } from '../utils/whatsappSummary';
+import {
   AppLanguage,
   DownloadableLanguage,
   TranslationKey,
@@ -31,6 +39,8 @@ export interface AppContextType {
   isDarkMode: boolean;
   isWalnutMode: boolean;
   themeMode: ThemeMode;
+  currencyCode: CurrencyCode;
+  currency: CurrencyConfig;
   language: AppLanguage;
   downloadedLanguages: DownloadableLanguage[];
   colors: ThemePalette;
@@ -38,6 +48,7 @@ export interface AppContextType {
   hapticsEnabled: boolean;
   toggleTheme: () => void;
   setThemeMode: (mode: ThemeMode) => void;
+  setCurrencyCode: (code: CurrencyCode) => void;
   setLanguage: (lang: AppLanguage) => Promise<void>;
   downloadLanguagePack: (code: DownloadableLanguage) => Promise<void>;
   removeLanguagePack: (code: DownloadableLanguage) => Promise<void>;
@@ -65,11 +76,13 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
   const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(true);
   const [downloadedPacks, setDownloadedPacks] = useState<Record<string, Record<string, string>>>({});
   const [language, setLanguageState] = useState<AppLanguage>(() => {
+    let initial: AppLanguage = 'hinglish';
     if (typeof window !== 'undefined' && window.localStorage) {
       const saved = window.localStorage.getItem('khatacircle_language');
-      if (saved && isSupportedLanguage(saved)) return saved;
+      if (saved && isSupportedLanguage(saved)) initial = saved;
     }
-    return 'hinglish';
+    setActiveSummaryLanguage(initial);
+    return initial;
   });
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -78,6 +91,33 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
     }
     return 'light';
   });
+  const [currencyCode, setCurrencyCodeState] = useState<CurrencyCode>(() => {
+    let initial: CurrencyCode = 'INR';
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = window.localStorage.getItem('khatacircle_currency');
+      if (saved && isSupportedCurrency(saved)) initial = saved;
+    }
+    setActiveCurrencyCode(initial);
+    return initial;
+  });
+
+  const setCurrencyCode = useCallback((code: CurrencyCode) => {
+    setActiveCurrencyCode(code);
+    setCurrencyCodeState(code);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('khatacircle_currency', code);
+      } catch {}
+    }
+    if (app) {
+      void app.secureStorage.set('kc_pref_currency_code', code).catch((err) => {
+        console.warn('Failed to persist currency code:', err);
+      });
+    }
+  }, [app]);
+
+  const currency =
+    SUPPORTED_CURRENCIES.find((c) => c.code === currencyCode) || SUPPORTED_CURRENCIES[0]!;
 
   const setThemeMode = useCallback((mode: ThemeMode) => {
     setThemeModeState(mode);
@@ -124,6 +164,7 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
   }, [app]);
 
   const setLanguage = useCallback(async (lang: AppLanguage) => {
+    setActiveSummaryLanguage(lang);
     setLanguageState(lang);
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
@@ -217,23 +258,30 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         setApp(appInstance);
         setIsOnline(appInstance.connectivity.isOnline());
 
-        const [initialProfile, savedPrivacy, savedHaptics, savedTheme, savedLang, cachedPacks] = await Promise.all([
+        const [initialProfile, savedPrivacy, savedHaptics, savedTheme, savedCurrency, savedLang, cachedPacks] = await Promise.all([
           appInstance.profileRepo.getProfile(),
           appInstance.secureStorage.get('kc_pref_privacy_hide_balances'),
           appInstance.secureStorage.get('kc_pref_haptic_feedback'),
           appInstance.secureStorage.get('kc_pref_theme_mode'),
+          appInstance.secureStorage.get('kc_pref_currency_code'),
           appInstance.secureStorage.get('kc_pref_language'),
           loadCachedLanguagePacks(appInstance.secureStorage),
         ]);
         if (isMounted) {
           setDownloadedPacks(cachedPacks);
+          if (savedCurrency && isSupportedCurrency(savedCurrency)) {
+            setActiveCurrencyCode(savedCurrency);
+            setCurrencyCodeState(savedCurrency);
+          }
           if (savedTheme === 'dark' || savedTheme === 'light' || savedTheme === 'walnut' || savedTheme === 'dim' || savedTheme === 'pastel') {
             setThemeModeState(savedTheme);
           }
           if (savedLang && isSupportedLanguage(savedLang)) {
             if (isBuiltinLanguage(savedLang) || cachedPacks[savedLang]) {
+              setActiveSummaryLanguage(savedLang);
               setLanguageState(savedLang);
             } else {
+              setActiveSummaryLanguage('hinglish');
               setLanguageState('hinglish');
             }
           }
@@ -288,6 +336,8 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         isDarkMode,
         isWalnutMode,
         themeMode,
+        currencyCode,
+        currency,
         language,
         downloadedLanguages,
         colors,
@@ -295,6 +345,7 @@ export const AppProvider: React.FC<{ children: ReactNode; initialApp?: KhataCirc
         hapticsEnabled,
         toggleTheme,
         setThemeMode,
+        setCurrencyCode,
         setLanguage,
         downloadLanguagePack,
         removeLanguagePack,

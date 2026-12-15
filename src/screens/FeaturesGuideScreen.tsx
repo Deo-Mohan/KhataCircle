@@ -378,12 +378,56 @@ const FEATURES: FeatureItem[] = [
     id: 'language-packs',
     category: 'privacy',
     emoji: '🌐',
-    title: 'On-Demand Downloadable Language Packs',
-    tag: 'Lean App Size',
+    title: '3 Built-In Modes & Downloadable Language Packs',
+    tag: 'Multilingual',
     summary:
-      'Hinglish and English are built in. Download tiny (~6 KB) offline packs for Hindi, Marathi, Gujarati, Tamil, or Bengali only if you want them—keeping the app lightweight.',
+      'Choose between English, En + Hinglish (English + Hinglish helper subtitles), or Hinglish (Full) built in — plus tiny (~6 KB) downloadable packs for Hindi, Marathi, Gujarati, Tamil, and Bengali. WhatsApp summaries & reminders also match your active language.',
     howToUse:
-      'Open Settings → Language, tap ⬇ Download on your preferred language, and switch or remove packs anytime.',
+      'Open Settings → Language, pick a built-in mode or tap ⬇ Download on your preferred regional language.',
+  },
+  {
+    id: 'multi-currency',
+    category: 'personal',
+    emoji: '💱',
+    title: 'Multi-Currency Display (8 Currencies)',
+    tag: 'Global Ready',
+    summary:
+      'Switch between INR (₹), USD ($), EUR (€), GBP (£), AED, SAR, SGD (S$), and JPY (¥) with automatic Indian or international comma grouping across ledgers, numpad chips, charts, summaries, and the brand coin.',
+    howToUse:
+      'Open Settings → Ledger & Group Rules → tap Currency to pick your preferred display currency.',
+  },
+  {
+    id: 'google-drive-backup',
+    category: 'cloud',
+    emoji: '☁️',
+    title: 'Compressed Google Drive Backup',
+    tag: 'Private App Folder',
+    summary:
+      'Back up your Personal Khata, Shopping List, and Circles as a compressed archive inside your Google Drive’s hidden App Data folder. KhataCircle never touches any other Drive files, and you can restore or delete your backup anytime.',
+    howToUse:
+      'Open Settings → Backup & Recovery → Connect Google Account → Back Up to Google Drive Now.',
+  },
+  {
+    id: 'upi-return-prompt',
+    category: 'cloud',
+    emoji: '⚡',
+    title: 'UPI Pay & Smart Return Confirmation',
+    tag: '1-Tap Reconcile',
+    summary:
+      'Launch any installed UPI app directly from Settlement View to pay a Circle member. When you return to KhataCircle, a prompt asks if the payment succeeded so you can mark it settled in one tap.',
+    howToUse:
+      'Open Who Owes Whom → tap any settlement → tap Pay via UPI App (available when INR is selected).',
+  },
+  {
+    id: 'themes-pastel-pop',
+    category: 'privacy',
+    emoji: '🎨',
+    title: '5 Thoughtful Themes & Frosted Glass',
+    tag: 'Eye Comfort',
+    summary:
+      'Switch between crisp Light, warm Walnut & Linen, Dark, low-glare Night Dim, and vibrant 5-color Pastel Pop with ambient mesh washes and frosted-glass modal blur.',
+    howToUse:
+      'Open Settings → Appearance & Display and tap any theme card.',
   },
 ];
 

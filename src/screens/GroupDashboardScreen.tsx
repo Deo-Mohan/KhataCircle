@@ -30,7 +30,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { useGroupWorkspace } from '../hooks/useGroupWorkspace';
-import { formatCurrency } from '../utils/money';
+import { formatCurrency, getCurrencySymbol } from '../utils/money';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { BlurredModalBackdrop } from '../components/BlurredModalBackdrop';
 import { PaymentAppIcon, extractPaymentAppFromNote } from '../components/PaymentAppSelector';
@@ -72,7 +72,8 @@ export const GroupDashboardScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProp>();
   const { groupId } = route.params;
-  const { profile, app, colors, isDarkMode, themeMode, privacyMode, t } = useApp();
+  const { profile, app, colors, isDarkMode, themeMode, privacyMode, language, t } = useApp();
+  const isHinglish = language === 'hinglish' || language === 'en_hinglish';
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 8);
 
@@ -306,15 +307,16 @@ export const GroupDashboardScreen: React.FC = () => {
         let text = '';
         let hinglish = '';
 
+        const formattedAmt = formatCurrency(item.amountRupees);
         if (isUserFrom) {
-          text = `You will pay ₹${item.amountRupees} to ${toName}`;
-          hinglish = `Aapne ${toName} ko ₹${item.amountRupees} dene hain`;
+          text = `You will pay ${formattedAmt} to ${toName}`;
+          hinglish = isHinglish ? `Aapne ${toName} ko ${formattedAmt} dene hain` : `${toName} is owed ${formattedAmt}`;
         } else if (isUserTo) {
-          text = `${fromName} will pay ₹${item.amountRupees} to you`;
-          hinglish = `${fromName} aapko ₹${item.amountRupees} dega`;
+          text = `${fromName} will pay ${formattedAmt} to you`;
+          hinglish = isHinglish ? `${fromName} aapko ${formattedAmt} dega` : `${fromName} owes you ${formattedAmt}`;
         } else {
-          text = `${fromName} will pay ₹${item.amountRupees} to ${toName}`;
-          hinglish = `${fromName} ${toName} ko ₹${item.amountRupees} dega`;
+          text = `${fromName} will pay ${formattedAmt} to ${toName}`;
+          hinglish = isHinglish ? `${fromName} ${toName} ko ${formattedAmt} dega` : `${fromName} → ${toName}`;
         }
 
         return {
@@ -531,7 +533,7 @@ export const GroupDashboardScreen: React.FC = () => {
                 >
                   <View style={styles.metricItem}>
                     <Text style={[styles.metricLabel, { color: colors.inkTertiary }]}>TOTAL SPENT</Text>
-                    <Text style={[styles.metricHinglish, { color: colors.inkTertiary }]}>Kul Kharcha</Text>
+                    {isHinglish ? <Text style={[styles.metricHinglish, { color: colors.inkTertiary }]}>Kul Kharcha</Text> : null}
                     <PrivacyAmount
                       privacyMode={privacyMode}
                       showHint
@@ -549,18 +551,26 @@ export const GroupDashboardScreen: React.FC = () => {
                   <View style={styles.metricItem}>
                     <Text style={styles.metricLabel}>
                       {userStanding && userStanding.netBalanceRupees > 0
-                        ? 'YOU GET'
+                        ? language === 'hinglish'
+                          ? 'AAPKO MILENGE'
+                          : 'YOU GET'
                         : userStanding && userStanding.netBalanceRupees < 0
-                        ? 'YOU GAVE'
+                        ? language === 'hinglish'
+                          ? 'AAPNE DENE HAIN'
+                          : 'YOU GAVE'
+                        : language === 'hinglish'
+                        ? 'HISAAB BARABAR'
                         : 'SETTLED'}
                     </Text>
-                    <Text style={styles.metricHinglish}>
-                      {userStanding && userStanding.netBalanceRupees > 0
-                        ? 'Aapko Milega'
-                        : userStanding && userStanding.netBalanceRupees < 0
-                        ? 'Aapne Dena Hai'
-                        : 'Hisaab Barabar'}
-                    </Text>
+                    {isHinglish ? (
+                      <Text style={styles.metricHinglish}>
+                        {userStanding && userStanding.netBalanceRupees > 0
+                          ? 'Aapko Milega'
+                          : userStanding && userStanding.netBalanceRupees < 0
+                          ? 'Aapne Dena Hai'
+                          : 'Hisaab Barabar'}
+                      </Text>
+                    ) : null}
                     <PrivacyAmount
                       privacyMode={privacyMode}
                       style={[
@@ -584,7 +594,7 @@ export const GroupDashboardScreen: React.FC = () => {
                       >
                         {userStanding
                           ? `${userStanding.netBalanceRupees > 0 ? '+ ' : userStanding.netBalanceRupees < 0 ? '- ' : ''}${formatCurrency(Math.abs(userStanding.netBalanceRupees))}`
-                          : '₹0.00'}
+                          : formatCurrency(0)}
                       </Text>
                     </PrivacyAmount>
                   </View>
@@ -637,7 +647,7 @@ export const GroupDashboardScreen: React.FC = () => {
                       </View>
                       <PrivacyAmount
                         privacyMode={privacyMode}
-                        maskText="₹•••• spent of ₹••••"
+                        maskText={`${getCurrencySymbol()}•••• spent of ${getCurrencySymbol()}••••`}
                         style={[styles.budgetNumbers, { color: colors.inkSecondary }]}
                       >
                         <Text style={[styles.budgetNumbers, { color: colors.inkSecondary }]}>
@@ -831,10 +841,10 @@ export const GroupDashboardScreen: React.FC = () => {
               {simplifiedSettlements.length === 0 ? (
                 <View style={styles.settlementEmptyBox}>
                   <Text style={[styles.settlementEmptyText, { color: colors.assetPrimary }]}>
-                    All expenses settled
+                    {language === 'hinglish' ? 'Sabhi Kharche Barabar' : 'All expenses settled'}
                   </Text>
                   <Text style={[styles.settlementEmptySubText, { color: colors.inkSecondary }]}>
-                    Sabhi hisaab barabar
+                    {isHinglish ? 'Sabhi hisaab barabar' : 'Everyone is squared up'}
                   </Text>
                 </View>
               ) : (
@@ -901,7 +911,7 @@ export const GroupDashboardScreen: React.FC = () => {
                                 : { color: colors.inkSecondary },
                             ]}
                           >
-                            ₹{item.amountRupees}
+                            {formatCurrency(item.amountRupees)}
                           </Text>
                         </View>
                       </View>
@@ -1296,7 +1306,7 @@ export const GroupDashboardScreen: React.FC = () => {
               {/* Cycle Budget Target */}
               <View style={styles.editGroupFieldGroup}>
                 <Text style={[styles.editGroupFieldLabel, { color: colors.inkTertiary }]}>
-                  CYCLE BUDGET TARGET (₹)
+                  CYCLE BUDGET TARGET ({getCurrencySymbol()})
                 </Text>
                 <TextInput
                   style={[

@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
+import { getCurrencySymbol, formatCurrency } from '../utils/money';
 
 interface FastNumpadSheetProps {
   amountString: string;
@@ -158,7 +159,7 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
               activeOpacity={0.6}
             >
               <Text style={[styles.chipText, { color: colors.brandPrimary }]} numberOfLines={1}>
-                ₹{amt.toLocaleString('en-IN')}
+                {getCurrencySymbol()}{amt.toLocaleString()}
               </Text>
             </TouchableOpacity>
           ))
@@ -172,7 +173,7 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
               onPress={() => handleQuickAdd(100)}
               activeOpacity={0.6}
             >
-              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+₹100</Text>
+              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+{getCurrencySymbol()}100</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[
@@ -182,7 +183,7 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
               onPress={() => handleQuickAdd(500)}
               activeOpacity={0.6}
             >
-              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+₹500</Text>
+              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+{getCurrencySymbol()}500</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[
@@ -192,7 +193,7 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
               onPress={() => handleQuickAdd(1000)}
               activeOpacity={0.6}
             >
-              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+₹1,000</Text>
+              <Text style={[styles.chipText, { color: colors.brandPrimary }]}>+{getCurrencySymbol()}1,000</Text>
             </TouchableOpacity>
           </>
         )}
@@ -320,7 +321,7 @@ export const FastNumpadSheet: React.FC<FastNumpadSheetProps> = ({
         activeOpacity={0.8}
       >
         <Text style={styles.saveButtonText}>
-          {isSubmitting ? 'Saving...' : `${saveLabel} • ₹${parsedAmount.toFixed(2)}`}
+          {isSubmitting ? 'Saving...' : `${saveLabel} • ${formatCurrency(parsedAmount)}`}
         </Text>
       </TouchableOpacity>
     </View>

@@ -1,8 +1,46 @@
 /**
  * KhataCircle — Precision Monetary Arithmetic Utility
- * Strictly uses integer minor units (paise) internally to prevent floating-point drift.
- * ₹1.00 = 100 paise.
+ * Strictly uses integer minor units (paise/cents) internally to prevent floating-point drift.
  */
+
+export type CurrencyCode = 'INR' | 'USD' | 'EUR' | 'GBP' | 'AED' | 'SAR' | 'SGD' | 'JPY';
+
+export interface CurrencyConfig {
+  code: CurrencyCode;
+  symbol: string;
+  name: string;
+  grouping: 'indian' | 'standard';
+  decimals: number;
+}
+
+export const SUPPORTED_CURRENCIES: CurrencyConfig[] = [
+  { code: 'INR', symbol: '₹', name: 'Indian Rupee', grouping: 'indian', decimals: 2 },
+  { code: 'USD', symbol: '$', name: 'US Dollar', grouping: 'standard', decimals: 2 },
+  { code: 'EUR', symbol: '€', name: 'Euro', grouping: 'standard', decimals: 2 },
+  { code: 'GBP', symbol: '£', name: 'British Pound', grouping: 'standard', decimals: 2 },
+  { code: 'AED', symbol: 'AED ', name: 'UAE Dirham', grouping: 'standard', decimals: 2 },
+  { code: 'SAR', symbol: 'SAR ', name: 'Saudi Riyal', grouping: 'standard', decimals: 2 },
+  { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', grouping: 'standard', decimals: 2 },
+  { code: 'JPY', symbol: '¥', name: 'Japanese Yen', grouping: 'standard', decimals: 0 },
+];
+
+export function isSupportedCurrency(code: string): code is CurrencyCode {
+  return SUPPORTED_CURRENCIES.some((c) => c.code === code);
+}
+
+let activeCurrencyCode: CurrencyCode = 'INR';
+
+export function setActiveCurrencyCode(code: CurrencyCode): void {
+  activeCurrencyCode = isSupportedCurrency(code) ? code : 'INR';
+}
+
+export function getActiveCurrency(): CurrencyConfig {
+  return SUPPORTED_CURRENCIES.find((c) => c.code === activeCurrencyCode) || SUPPORTED_CURRENCIES[0]!;
+}
+
+export function getCurrencySymbol(): string {
+  return getActiveCurrency().symbol.trim();
+}
 
 export interface FormattedBalance {
   amountRupees: number;
@@ -27,28 +65,32 @@ export function toRupees(paise: number): number {
 }
 
 /**
- * Formats a rupee amount into an Indian Rupee string with proper comma grouping.
- * e.g. 14250.50 -> "₹14,250.50"
+ * Formats an amount into the active currency string with proper comma grouping.
+ * e.g. INR: 14250.50 -> "₹14,250.50", USD: 14250.50 -> "$14,250.50"
  */
 export function formatCurrency(rupees: number, includeSymbol = true): string {
+  const cfg = getActiveCurrency();
   const isNegative = rupees < 0;
   const abs = Math.abs(rupees);
-  
-  // Format with 2 decimal places
-  const parts = abs.toFixed(2).split('.');
+
+  const parts = abs.toFixed(cfg.decimals).split('.');
   const intPart = parts[0] || '0';
-  const decPart = parts[1] || '00';
+  const decPart = parts[1];
 
-  // Indian number grouping (last 3 digits, then groups of 2 digits)
-  let lastThree = intPart.slice(-3);
-  const otherNumbers = intPart.slice(0, -3);
-  if (otherNumbers !== '') {
-    lastThree = ',' + lastThree;
+  let formattedInt: string;
+  if (cfg.grouping === 'indian') {
+    let lastThree = intPart.slice(-3);
+    const otherNumbers = intPart.slice(0, -3);
+    if (otherNumbers !== '') {
+      lastThree = ',' + lastThree;
+    }
+    formattedInt = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+  } else {
+    formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
-  const formattedInt = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
-  const formattedNumber = `${formattedInt}.${decPart}`;
 
-  const prefix = includeSymbol ? (isNegative ? '-₹' : '₹') : (isNegative ? '-' : '');
+  const formattedNumber = decPart !== undefined ? `${formattedInt}.${decPart}` : formattedInt;
+  const prefix = includeSymbol ? (isNegative ? `-${cfg.symbol}` : cfg.symbol) : (isNegative ? '-' : '');
   return `${prefix}${formattedNumber}`;
 }
 

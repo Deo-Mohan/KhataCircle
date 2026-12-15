@@ -24,14 +24,26 @@ import { RootStackParamList } from '../navigation/types';
 import { useApp } from '../context/AppContext';
 import { DecorativeCorner } from '../components/svg/DecorativeCorner';
 import { GoogleLogoIcon } from '../components/svg/LedgerIcons';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { runWithoutAutoLock } from '../utils/appLockGuard';
-import { recordBackupCompleted } from '../utils/backupNudge';
+import { recordBackupCompleted, getLastBackupDays } from '../utils/backupNudge';
+import {
+  getGoogleSessionInfo,
+  signInWithGoogleDrive,
+  signOutGoogle,
+  findDriveBackup,
+  uploadCompressedDriveBackup,
+  downloadDriveBackup,
+  deleteDriveBackup,
+  DriveBackupMetadata,
+  GoogleSessionInfo,
+} from '../services/GoogleDriveBackupService';
 
 type NavProps = NativeStackNavigationProp<RootStackParamList>;
 
 export const BackupRecoveryScreen: React.FC = () => {
   const navigation = useNavigation<NavProps>();
-  const { app, profile, colors } = useApp();
+  const { app, profile, colors, themeMode } = useApp();
 
   const [retentionInfo, setRetentionInfo] = useState<{
     retentionDays: number;
@@ -39,14 +51,48 @@ export const BackupRecoveryScreen: React.FC = () => {
     oldestRecordDate: string | null;
   } | null>(null);
   const [isBackingUp, setIsBackingUp] = useState<boolean>(false);
+  const [isRestoringDrive, setIsRestoringDrive] = useState<boolean>(false);
+  const [isDeletingDrive, setIsDeletingDrive] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [googleSession, setGoogleSession] = useState<GoogleSessionInfo>({
+    email: null,
+    name: null,
+    providerToken: null,
+  });
+  const [driveBackup, setDriveBackup] = useState<DriveBackupMetadata | null>(null);
+  const [lastLocalBackupDays, setLastLocalBackupDays] = useState<number | null>(null);
+  const [recordCounts, setRecordCounts] = useState<{
+    customers: number;
+    transactions: number;
+    circles: number;
+  } | null>(null);
 
   const loadData = useCallback(async () => {
     if (!app) return;
     try {
-      const info = await app.backupRecoveryService.checkCloudRetentionStatus();
+      const [info, session, lastDays, pkg] = await Promise.all([
+        app.backupRecoveryService.checkCloudRetentionStatus(),
+        getGoogleSessionInfo(),
+        getLastBackupDays(app.secureStorage),
+        app.backupRecoveryService.createBackupPackage().catch(() => null),
+      ]);
       setRetentionInfo(info);
+      setGoogleSession(session);
+      setLastLocalBackupDays(lastDays);
+      if (pkg) {
+        setRecordCounts({
+          customers: pkg.metadata.customerCount,
+          transactions: pkg.metadata.transactionCount,
+          circles: pkg.metadata.circleCount,
+        });
+      }
+      if (session.providerToken) {
+        const meta = await findDriveBackup(session.providerToken).catch(() => null);
+        setDriveBackup(meta);
+      } else {
+        setDriveBackup(null);
+      }
     } catch (err) {
       console.warn('Failed to load retention status:', err);
     } finally {
@@ -63,17 +109,94 @@ export const BackupRecoveryScreen: React.FC = () => {
     setIsBackingUp(true);
     try {
       const pkg = await app.backupRecoveryService.createBackupPackage();
-      await recordBackupCompleted(app.secureStorage);
-      Alert.alert(
-        'Backup Completed',
-        `Successfully backed up ${pkg.metadata.customerCount} customers, ${pkg.metadata.transactionCount} transactions, and ${pkg.metadata.circleCount} circles.`
-      );
+      if (googleSession.providerToken) {
+        const res = await uploadCompressedDriveBackup(googleSession.providerToken, pkg);
+        const meta = await findDriveBackup(googleSession.providerToken).catch(() => null);
+        setDriveBackup(meta);
+        await recordBackupCompleted(app.secureStorage);
+        const origKb = (res.originalBytes / 1024).toFixed(1);
+        const compKb = (res.compressedBytes / 1024).toFixed(1);
+        Alert.alert(
+          'Google Drive Backup Saved',
+          `Compressed ${origKb} KB → ${compKb} KB in your hidden Drive App Data folder (${pkg.metadata.customerCount} customers, ${pkg.metadata.transactionCount} transactions, ${pkg.metadata.circleCount} circles).`
+        );
+      } else {
+        await recordBackupCompleted(app.secureStorage);
+        Alert.alert(
+          'Local Backup Verified',
+          `Verified ${pkg.metadata.customerCount} customers, ${pkg.metadata.transactionCount} transactions, and ${pkg.metadata.circleCount} circles. Connect Google above to upload to Google Drive.`
+        );
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Backup failed';
       Alert.alert('Error', msg);
     } finally {
       setIsBackingUp(false);
     }
+  };
+
+  const handleConnectGoogleDrive = async () => {
+    try {
+      await signInWithGoogleDrive();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Google Sign-In failed';
+      Alert.alert('Google Sign-In Error', msg);
+    }
+  };
+
+  const handleRestoreFromDrive = async () => {
+    if (!app || !googleSession.providerToken) return;
+    Alert.alert(
+      'Restore from Google Drive',
+      'Merge your compressed Google Drive backup into this device? Existing newer records will be preserved.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restore',
+          onPress: async () => {
+            setIsRestoringDrive(true);
+            try {
+              const pkg = await downloadDriveBackup(googleSession.providerToken!);
+              const result = await app.backupRecoveryService.restoreBackup(pkg, 'merge');
+              Alert.alert('Restore Complete', `Restored ${result.restoredCount} records from Google Drive.`);
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : 'Restore failed';
+              Alert.alert('Restore Error', msg);
+            } finally {
+              setIsRestoringDrive(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeleteDriveBackup = () => {
+    if (!googleSession.providerToken) return;
+    Alert.alert(
+      'Delete Google Drive Backup',
+      'This permanently deletes your KhataCircle backup from your Google Drive App Data folder. Your local device data will NOT be touched.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeletingDrive(true);
+            try {
+              await deleteDriveBackup(googleSession.providerToken!);
+              setDriveBackup(null);
+              Alert.alert('Deleted', 'Your Google Drive backup has been deleted.');
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : 'Delete failed';
+              Alert.alert('Delete Error', msg);
+            } finally {
+              setIsDeletingDrive(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleExportJson = async () => {
@@ -97,125 +220,252 @@ export const BackupRecoveryScreen: React.FC = () => {
     }
   };
 
-  const isGoogleConnected = profile?.authMode === 'google' || !!profile?.googleEmail;
+  const isGoogleConnected =
+    !!googleSession.email || profile?.authMode === 'google' || !!profile?.googleEmail;
+  const connectedEmail = googleSession.email || profile?.googleEmail || 'Google Account Linked';
+
+  const lastBackupDisplay = driveBackup?.modifiedTime
+    ? new Date(driveBackup.modifiedTime).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : lastLocalBackupDays !== null
+      ? lastLocalBackupDays === 0
+        ? 'Today'
+        : `${lastLocalBackupDays}d ago`
+      : 'Never';
 
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.canvas, justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color={colors.brandPrimary} />
+      <View style={[styles.container, { backgroundColor: colors.canvas, paddingTop: 16 }]}>
+        <LoadingSkeleton count={4} themeMode={themeMode} />
       </View>
     );
   }
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.canvas }]} contentContainerStyle={styles.content}>
-      {/* Header Profile Identity */}
+      {/* 1. Real-World Backup Health Hero */}
       <View style={[styles.heroCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
-        <DecorativeCorner variant="brand" size={130} position="top-right" />
-        <Text style={[styles.heroSub, { color: colors.inkTertiary }]}>KHATACIRCLE IDENTITY</Text>
-        <Text style={[styles.heroTitle, { color: colors.inkPrimary }]}>{profile?.displayName || 'User'}</Text>
-        <Text style={[styles.heroId, { color: colors.inkSecondary }]}>ID: {profile?.shortId || 'KC-LOCAL'}</Text>
-        <View style={styles.heroStatusRow}>
-          <Text style={[styles.heroStatusText, { color: isGoogleConnected ? colors.assetPrimary : colors.inkSecondary }]}>
-            {isGoogleConnected ? '● Cloud Recovery Active' : '○ Local-Only (On-Device Storage)'}
-          </Text>
+        <DecorativeCorner variant="brand" size={120} position="top-right" />
+        <View style={styles.heroTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.heroSub, { color: colors.inkTertiary }]}>BACKUP &amp; RECOVERY</Text>
+            <Text style={[styles.heroTitle, { color: colors.inkPrimary }]}>{profile?.displayName || 'User'}</Text>
+            <Text style={[styles.heroId, { color: colors.brandPrimary }]}>ID: {profile?.shortId || 'KC-LOCAL'}</Text>
+          </View>
+          <View
+            style={[
+              styles.statusPill,
+              {
+                backgroundColor: isGoogleConnected ? colors.assetBg : colors.brandTint,
+                borderColor: isGoogleConnected ? colors.assetPrimary : colors.borderSubtle,
+              },
+            ]}
+          >
+            <Text style={[styles.statusPillText, { color: isGoogleConnected ? colors.assetPrimary : colors.brandPrimary }]}>
+              {isGoogleConnected ? '● Cloud Active' : '○ Local Only'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={[styles.metricsStrip, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}>
+          <View style={styles.metricItem}>
+            <Text style={[styles.metricLabel, { color: colors.inkTertiary }]}>LAST BACKUP</Text>
+            <Text style={[styles.metricValue, { color: colors.inkPrimary }]} numberOfLines={1}>
+              {lastBackupDisplay}
+            </Text>
+          </View>
+          <View style={[styles.metricDivider, { backgroundColor: colors.borderSubtle }]} />
+          <View style={styles.metricItem}>
+            <Text style={[styles.metricLabel, { color: colors.inkTertiary }]}>DRIVE SIZE</Text>
+            <Text style={[styles.metricValue, { color: colors.inkPrimary }]}>
+              {driveBackup ? `${(driveBackup.sizeBytes / 1024).toFixed(1)} KB` : '—'}
+            </Text>
+          </View>
+          <View style={[styles.metricDivider, { backgroundColor: colors.borderSubtle }]} />
+          <View style={styles.metricItem}>
+            <Text style={[styles.metricLabel, { color: colors.inkTertiary }]}>RECORDS</Text>
+            <Text style={[styles.metricValue, { color: colors.inkPrimary }]}>
+              {recordCounts ? `${recordCounts.customers + recordCounts.transactions + recordCounts.circles}` : 'Local'}
+            </Text>
+          </View>
         </View>
       </View>
 
-      {/* 1. Google Account Connection Section */}
+      {/* 2. Google Drive Backup (WhatsApp / Google One style) */}
       <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <GoogleLogoIcon size={22} />
-          <Text style={[styles.sectionTitle, { marginBottom: 0, color: colors.inkPrimary }]}>Google Account Recovery</Text>
+        <View style={styles.cardHeaderRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <GoogleLogoIcon size={24} />
+            <View>
+              <Text style={[styles.sectionTitle, { marginBottom: 0, color: colors.inkPrimary }]}>Google Drive Backup</Text>
+              <Text style={{ fontSize: 11.5, color: colors.inkTertiary, fontWeight: '600' }}>
+                Compressed &bull; Hidden App Folder
+              </Text>
+            </View>
+          </View>
         </View>
-        <Text style={[styles.sectionDesc, { color: colors.inkSecondary }]}>
-          Connect your Google account to enable cross-device restoration and safe cloud recovery if you lose your phone. Your local data remains active even without Google.
+
+        <Text style={[styles.sectionDesc, { color: colors.inkSecondary, marginTop: 10 }]}>
+          Back up your Personal Khata, Shopping List, and Circles as a compressed file inside your Google Drive&rsquo;s private App Data folder. KhataCircle cannot access any other Drive files.
         </Text>
 
         {isGoogleConnected ? (
           <View style={[styles.connectedBox, { backgroundColor: colors.assetBg, borderColor: colors.borderSubtle }]}>
-            <View>
-              <Text style={[styles.connectedLabel, { color: colors.assetPrimary }]}>Connected Account</Text>
-              <Text style={[styles.connectedEmail, { color: colors.inkPrimary }]}>{profile?.googleEmail || 'Google Account Linked'}</Text>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={[styles.connectedLabel, { color: colors.assetPrimary }]}>GOOGLE ACCOUNT</Text>
+              <Text style={[styles.connectedEmail, { color: colors.inkPrimary }]} numberOfLines={1}>
+                {connectedEmail}
+              </Text>
+              {driveBackup ? (
+                <Text style={{ fontSize: 11.5, color: colors.inkSecondary, marginTop: 2 }}>
+                  Saved {(driveBackup.sizeBytes / 1024).toFixed(1)} KB &bull;{' '}
+                  {new Date(driveBackup.modifiedTime).toLocaleDateString()}
+                </Text>
+              ) : (
+                <Text style={{ fontSize: 11.5, color: colors.inkSecondary, marginTop: 2 }}>
+                  No Drive backup uploaded yet
+                </Text>
+              )}
             </View>
-            <View style={[styles.connectedBadge, { backgroundColor: colors.assetPrimary }]}>
-              <Text style={styles.connectedBadgeText}>✓ Active</Text>
-            </View>
+            <TouchableOpacity
+              style={[styles.signOutChip, { borderColor: colors.borderSubtle, backgroundColor: colors.surface1 }]}
+              onPress={() => {
+                void signOutGoogle().then(() => loadData());
+              }}
+            >
+              <Text style={[styles.signOutChipText, { color: colors.inkSecondary }]}>Sign Out</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <TouchableOpacity
             style={[styles.connectBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
-            onPress={() => navigation.navigate('GoogleLogin')}
+            onPress={handleConnectGoogleDrive}
           >
+            <GoogleLogoIcon size={18} />
             <Text style={[styles.connectBtnText, { color: colors.inkPrimary }]}>Connect Google Account</Text>
           </TouchableOpacity>
         )}
 
+        {/* Primary Full-Width Backup CTA */}
+        <TouchableOpacity
+          style={[styles.primaryCta, { backgroundColor: colors.brandPrimary }]}
+          onPress={isGoogleConnected ? handleBackupNow : handleConnectGoogleDrive}
+          disabled={isBackingUp}
+        >
+          {isBackingUp ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.primaryCtaText}>
+              {googleSession.providerToken
+                ? '☁️ Back Up to Google Drive Now'
+                : isGoogleConnected
+                  ? 'Verify Local Backup'
+                  : 'Connect Google to Back Up'}
+            </Text>
+          )}
+        </TouchableOpacity>
+
+        {/* Secondary Drive Actions */}
+        {googleSession.providerToken && driveBackup ? (
+          <View style={[styles.actionRow, { marginTop: 10 }]}>
+            <TouchableOpacity
+              style={[styles.btn, styles.restoreNavBtn, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}
+              onPress={handleRestoreFromDrive}
+              disabled={isRestoringDrive}
+            >
+              {isRestoringDrive ? (
+                <ActivityIndicator color={colors.brandPrimary} />
+              ) : (
+                <Text style={[styles.restoreNavBtnText, { color: colors.brandPrimary }]}>⬇️ Restore Drive</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.btn, styles.deleteDriveBtn]}
+              onPress={handleDeleteDriveBackup}
+              disabled={isDeletingDrive}
+            >
+              {isDeletingDrive ? (
+                <ActivityIndicator color="#DC2626" />
+              ) : (
+                <Text style={styles.deleteDriveBtnText}>🗑️ Delete Backup</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        ) : null}
+      </View>
+
+      {/* 3. Offline File Backup & Restore */}
+      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
+        <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Offline File Backup</Text>
+        <Text style={[styles.sectionDesc, { color: colors.inkSecondary }]}>
+          Export a complete JSON backup file to your phone, WhatsApp, or email, or restore from an existing backup file.
+        </Text>
+
         <View style={styles.actionRow}>
           <TouchableOpacity
-            style={[styles.btn, styles.backupBtn, { backgroundColor: colors.brandPrimary }]}
-            onPress={handleBackupNow}
-            disabled={isBackingUp}
+            style={[styles.btn, styles.restoreNavBtn, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary }]}
+            onPress={handleExportJson}
+            disabled={isExporting}
           >
-            {isBackingUp ? (
-              <ActivityIndicator color="#FFFFFF" />
+            {isExporting ? (
+              <ActivityIndicator color={colors.brandPrimary} />
             ) : (
-              <Text style={styles.backupBtnText}>Backup Now</Text>
+              <Text style={[styles.restoreNavBtnText, { color: colors.brandPrimary }]}>📤 Export JSON</Text>
             )}
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.btn, styles.restoreNavBtn, { backgroundColor: colors.brandTint, borderColor: colors.borderSubtle }]}
+            style={[styles.btn, styles.restoreNavBtn, { backgroundColor: colors.surface2, borderColor: colors.borderSubtle }]}
             onPress={() => navigation.navigate('RestoreBackup')}
           >
-            <Text style={[styles.restoreNavBtnText, { color: colors.brandPrimary }]}>Restore Data</Text>
+            <Text style={[styles.restoreNavBtnText, { color: colors.inkPrimary }]}>📥 Restore File</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* 2. Cloud Data Retention Policy (12 Months) */}
+      {/* 4. Data Safety Guarantees */}
       <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
-        <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Cloud Data Retention Policy</Text>
-        <View style={[styles.retentionBadge, { backgroundColor: colors.brandTint }]}>
-          <Text style={[styles.retentionBadgeText, { color: colors.brandPrimary }]}>12-Month Cloud Expense Retention</Text>
+        <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>How Your Data Is Protected</Text>
+        <View style={styles.guaranteeRow}>
+          <Text style={styles.guaranteeIcon}>📱</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.guaranteeTitle, { color: colors.inkPrimary }]}>Permanent On-Device SQLite</Text>
+            <Text style={[styles.guaranteeDesc, { color: colors.inkSecondary }]}>
+              Your local Khata records never expire and stay on your device even offline.
+            </Text>
+          </View>
         </View>
-        <Text style={[styles.retentionDesc, { color: colors.inkSecondary }]}>
-          Expense and transaction records synchronized to the cloud are retained for up to 12 months (365 days).
-        </Text>
-        <View style={[styles.retentionInfoBox, { backgroundColor: colors.assetBg, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.retentionInfoTitle, { color: colors.assetPrimary }]}>Important Protection Guarantee:</Text>
-          <Text style={[styles.retentionInfoText, { color: colors.inkPrimary }]}>
-            Your local device records and complete historical ledger are stored permanently on your phone's SQLite database and will NOT be deleted when cloud retention expires.
-          </Text>
+        <View style={styles.guaranteeRow}>
+          <Text style={styles.guaranteeIcon}>🗜️</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.guaranteeTitle, { color: colors.inkPrimary }]}>Compressed Private Drive Folder</Text>
+            <Text style={[styles.guaranteeDesc, { color: colors.inkSecondary }]}>
+              Backups are compressed before upload and isolated inside Google Drive&rsquo;s hidden app folder.
+            </Text>
+          </View>
+        </View>
+        <View style={[styles.guaranteeRow, { marginBottom: 0 }]}>
+          <Text style={styles.guaranteeIcon}>☁️</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.guaranteeTitle, { color: colors.inkPrimary }]}>12-Month Shared Circle Sync</Text>
+            <Text style={[styles.guaranteeDesc, { color: colors.inkSecondary }]}>
+              Synced group expenses are retained in the cloud for 365 days; local copies remain forever.
+            </Text>
+          </View>
         </View>
 
         {retentionInfo?.recordsExpiringSoon ? (
           <View style={styles.warningBox}>
             <Text style={styles.warningText}>
-              ⚠️ {retentionInfo.recordsExpiringSoon} older cloud records are approaching the 12-month retention limit. Your local copies remain safe.
+              ⚠️ {retentionInfo.recordsExpiringSoon} older cloud records are approaching the 12-month limit. Your local copies remain safe.
             </Text>
           </View>
         ) : null}
-      </View>
-
-      {/* 3. Local Data Export & Migration */}
-      <View style={[styles.sectionCard, { backgroundColor: colors.surface1, borderColor: colors.borderSubtle }]}>
-        <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Offline Backup & Export</Text>
-        <Text style={[styles.sectionDesc, { color: colors.inkSecondary }]}>
-          Export a complete, structured JSON backup of your KhataCircle ledgers and Circles for offline safekeeping or transferring between devices.
-        </Text>
-
-        <TouchableOpacity
-          style={[styles.exportBtn, { backgroundColor: colors.brandTint, borderColor: colors.brandPrimary }]}
-          onPress={handleExportJson}
-          disabled={isExporting}
-        >
-          {isExporting ? (
-            <ActivityIndicator color={colors.brandPrimary} />
-          ) : (
-            <Text style={[styles.exportBtnText, { color: colors.brandPrimary }]}>📤 Export Structured Backup (JSON)</Text>
-          )}
-        </TouchableOpacity>
       </View>
     </ScrollView>
   );
@@ -326,9 +576,109 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#CBD5E1',
+    flexDirection: 'row',
+    gap: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 12,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  statusPillText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  metricsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginTop: 14,
+  },
+  metricItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  metricLabel: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    marginBottom: 2,
+  },
+  metricValue: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  metricDivider: {
+    width: 1,
+    height: 26,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  signOutChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  signOutChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  primaryCta: {
+    height: 48,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  primaryCtaText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '800',
+  },
+  deleteDriveBtn: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+  },
+  deleteDriveBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  guaranteeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
     marginBottom: 14,
+  },
+  guaranteeIcon: {
+    fontSize: 20,
+    marginTop: 1,
+  },
+  guaranteeTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    marginBottom: 2,
+  },
+  guaranteeDesc: {
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   connectBtnText: {
     fontSize: 14,
